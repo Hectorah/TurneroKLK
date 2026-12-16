@@ -29,9 +29,9 @@ class _PublicidadScreenState extends State<PublicidadScreen> {
   static const Color _systemSlate = Color(0xFF475569);
   static const Color _systemAmber = Color(0xFFF59E0B);
   static const Color _systemStone = Color(0xFFF5F5F4);
-  static const Color _systemIndigo = Color(0xFF4F46E5);
   static const Color _systemViolet = Color(0xFF8B5CF6);
   static const Color _systemEmerald = Color(0xFF10B981);
+  Color get _primary => AppColors.primary;
 
   void _resetDeviceRole(BuildContext context) async {
     HapticFeedback.heavyImpact();
@@ -61,8 +61,8 @@ class _PublicidadScreenState extends State<PublicidadScreen> {
   /// Obtiene un color distintivo para cada categoría basado en su índice
   Color _getCategoryColor(int index) {
     final List<Color> categoryColors = [
+      _primary,
       _systemTeal,
-      _systemIndigo,
       _systemAmber,
       _systemViolet,
       _systemEmerald,
@@ -171,7 +171,7 @@ class _PublicidadScreenState extends State<PublicidadScreen> {
                       style: TextStyle(
                         fontSize: context.isTabletOrTv ? context.sp(1.9) : context.sp(2.6),
                         fontWeight: FontWeight.w800,
-                        color: _systemIndigo,
+                        color: _primary,
                         letterSpacing: 0.8,
                       ),
                     ),

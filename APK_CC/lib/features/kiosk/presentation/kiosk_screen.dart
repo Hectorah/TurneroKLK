@@ -387,8 +387,8 @@ class _KioskScreenState extends State<KioskScreen> {
                     _idNumber = '';
                   });
                 },
-                icon: const Icon(Icons.arrow_back, color: Color(0xFFD32F2F)),
-                label: const Text('Volver a Áreas', style: TextStyle(color: Color(0xFFD32F2F))),
+                icon: Icon(Icons.arrow_back, color: AppColors.primary),
+                label: Text('Volver a Áreas', style: TextStyle(color: AppColors.primary)),
               ),
             ),
 
@@ -414,21 +414,21 @@ class _KioskScreenState extends State<KioskScreen> {
               decoration: BoxDecoration(
                 color: const Color(0xFFF7F7F7),
                 borderRadius: BorderRadius.circular(context.sp(1.5)),
-                border: Border.all(color: const Color(0xFFD32F2F), width: 2.5),
+                border: Border.all(color: AppColors.primary, width: 2.5),
               ),
               child: Center(
                 child: _isValidating
-                    ? const Row(
+                    ? Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          CircularProgressIndicator(color: Color(0xFFD32F2F)),
-                          SizedBox(width: 16),
+                          CircularProgressIndicator(color: AppColors.primary),
+                          const SizedBox(width: 16),
                           Text(
                             'Validando...',
                             style: TextStyle(
                               fontSize: 24,
                               fontWeight: FontWeight.bold,
-                              color: Color(0xFFD32F2F),
+                              color: AppColors.primary,
                             ),
                           )
                         ],
@@ -562,9 +562,7 @@ class _KioskScreenState extends State<KioskScreen> {
         : context.hp(8.2);
 
     return Scaffold(
-      backgroundColor: const Color(
-        0xFFF2F2F2,
-      ), // Fondo gris claro de la plantilla
+      backgroundColor: AppColors.kioskBackground,
       resizeToAvoidBottomInset: false, // Evita desbordamiento por teclado
       body: SafeArea(
         child: SingleChildScrollView(
@@ -637,7 +635,7 @@ class _KioskScreenState extends State<KioskScreen> {
                                         size: context.isTabletOrTv
                                             ? context.sp(7.0)
                                             : context.sp(12.0),
-                                        color: const Color(0xFFD32F2F),
+                                        color: AppColors.primary,
                                       ),
                                       SizedBox(height: context.hp(3.0)),
                                       Text(
@@ -673,15 +671,15 @@ class _KioskScreenState extends State<KioskScreen> {
                               SizedBox(height: context.hp(4.0)),
                               TextButton.icon(
                                 onPressed: _resetDeviceRole,
-                                icon: const Icon(
+                                icon: Icon(
                                   Icons.settings_backup_restore_rounded,
-                                  color: Color(0xFFD32F2F),
+                                  color: AppColors.primary,
                                 ),
-                                label: const Text(
+                                label: Text(
                                   'Reconfigurar Rol',
                                   style: TextStyle(
                                     fontWeight: FontWeight.bold,
-                                    color: Color(0xFFD32F2F),
+                                    color: AppColors.primary,
                                   ),
                                 ),
                               ),
@@ -705,7 +703,7 @@ class _KioskScreenState extends State<KioskScreen> {
                                       height: logoHeight * 0.9,
                                       alignment: Alignment.center,
                                       decoration: BoxDecoration(
-                                        color: const Color(0xFF111111),
+                                        color: AppColors.primary,
                                         borderRadius: BorderRadius.circular(10),
                                       ),
                                       child: Text(

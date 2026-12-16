@@ -638,200 +638,7 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
                             );
                           },
                         ),
-                        // ─── BARRA SUPERIOR (Encabezado con logo dinámico y reloj) ───
-                        Container(
-                          height: context.isTv
-                              ? context.hp(12.0)
-                              : context.hp(9.0),
-                          padding: EdgeInsets.symmetric(horizontal: context.wp(4.0)),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF0E0E0E),
-                            border: Border(
-                              bottom: BorderSide(color: ledPrimary, width: 3),
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              GestureDetector(
-                                onTap: _handleLogoTap,
-                                onLongPress: _resetDeviceRole,
-                                child: Row(
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Container(
-                                          width: context.isTv ? 60.0 : 45.0,
-                                          height: context.isTv ? 60.0 : 45.0,
-                                          margin: const EdgeInsets.only(right: 8),
-                                          decoration: BoxDecoration(
-                                            color: Colors.white,
-                                            borderRadius: BorderRadius.circular(8),
-                                            border: Border.all(
-                                              color: Colors.white24,
-                                              width: 1.5,
-                                            ),
-                                          ),
-                                          child: ClipRRect(
-                                            borderRadius: BorderRadius.circular(7),
-                                            child: DynamicStoreLogo(
-                                              height: context.isTv ? 56.0 : 41.0,
-                                              borderRadius: 7.0,
-                                            ),
-                                          ),
-                                        ),
-                                        Container(
-                                          width: context.isTv ? 60.0 : 45.0,
-                                          height: context.isTv ? 60.0 : 45.0,
-                                          decoration: BoxDecoration(
-                                            color: Colors.white,
-                                            borderRadius: BorderRadius.circular(8),
-                                          ),
-                                          child: ClipRRect(
-                                            borderRadius: BorderRadius.circular(7),
-                                            child: _buildLogoImage(
-                                              'assets/logos/logo_klk.png',
-                                              context.isTv ? 56.0 : 41.0,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Column(
-                                      mainAxisAlignment: MainAxisAlignment.center,
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          sysConfig.storeName,
-                                          style: TextStyle(
-                                            color: Colors.white,
-                                            fontSize: context.isTv
-                                                ? context.sp(1.8)
-                                                : context.sp(2.2),
-                                            fontWeight: FontWeight.bold,
-                                            letterSpacing: 2.0,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Row(
-                                children: [
-                                  PopupMenuButton<String>(
-                                    icon: Icon(
-                                      _audioEnabled
-                                          ? Icons.volume_up
-                                          : Icons.volume_off,
-                                      color: _audioEnabled ? Colors.white : Colors.grey,
-                                      size: context.isTv ? 32.0 : 28.0,
-                                    ),
-                                    tooltip: 'Configuración de audio',
-                                    onSelected: (value) {
-                                      if (value == 'toggle_audio') {
-                                        _toggleAudio();
-                                      } else if (value == 'toggle_tts' && kIsWeb) {
-                                        setState(() {
-                                          _ttsEnabled = !_ttsEnabled;
-                                        });
-                                      } else if (value == 'test_tts') {
-                                        _testTts();
-                                      }
-                                    },
-                                    itemBuilder: (context) => [
-                                      PopupMenuItem(
-                                        value: 'toggle_audio',
-                                        child: Row(
-                                          children: [
-                                            Icon(
-                                              _audioEnabled
-                                                  ? Icons.volume_off
-                                                  : Icons.volume_up,
-                                              color: _audioEnabled
-                                                  ? Colors.red
-                                                  : Colors.green,
-                                            ),
-                                            const SizedBox(width: 8),
-                                            Text(
-                                              _audioEnabled
-                                                  ? 'Silenciar sonido'
-                                                  : 'Activar sonido',
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      if (kIsWeb) ...[
-                                        PopupMenuItem(
-                                          value: 'toggle_tts',
-                                          child: Row(
-                                            children: [
-                                              Icon(
-                                                _ttsEnabled
-                                                    ? Icons.record_voice_over
-                                                    : Icons.voice_over_off,
-                                                color: _ttsEnabled
-                                                    ? Colors.green
-                                                    : Colors.grey,
-                                              ),
-                                              const SizedBox(width: 8),
-                                              Text(
-                                                _ttsEnabled
-                                                    ? 'Desactivar voz'
-                                                    : 'Activar voz',
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                        PopupMenuItem(
-                                          value: 'test_tts',
-                                          child: const Row(
-                                            children: [
-                                              Icon(Icons.volume_up, color: Colors.blue),
-                                              SizedBox(width: 8),
-                                              Text('Probar voz (solo web)'),
-                                            ],
-                                          ),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    crossAxisAlignment: CrossAxisAlignment.end,
-                                    children: [
-                                      Text(
-                                        _formatTime(),
-                                        style: TextStyle(
-                                          color: Colors.white,
-                                          fontSize: context.isTv
-                                              ? context.sp(2.5)
-                                              : context.sp(3.0),
-                                          fontWeight: FontWeight.w900,
-                                          fontFamily: 'monospace',
-                                        ),
-                                      ),
-                                      Text(
-                                        _formatDate(),
-                                        style: TextStyle(
-                                          color: const Color(0xFF555555),
-                                          fontSize: context.isTv
-                                              ? context.sp(1.3)
-                                              : context.sp(1.6),
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-
-                        // ─── CUERPO PRINCIPAL (Adaptable a Orientación y Vitrina) ───
+                        // ─── CUERPO PRINCIPAL SIN HEADER (Ocupa todo el alto disponible) ───
                         Expanded(
                           child: isLandscape
                               ? _buildLandscapeLayout(
@@ -856,7 +663,7 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
 
                         // ─── BARRA INFERIOR (Footer informativo) ───
                         Container(
-                          height: context.hp(4),
+                          height: context.hp(3.2),
                           color: const Color(0xFF0A0A0A),
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.center,
@@ -883,7 +690,7 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
                                     color: const Color(0xFF444444),
                                     fontSize: context.isTv
                                         ? context.sp(0.8)
-                                        : context.sp(1.1),
+                                        : context.sp(1.0),
                                     fontWeight: FontWeight.bold,
                                     letterSpacing: 2.0,
                                   ),
@@ -907,6 +714,89 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
                           ),
                         ),
                       ],
+                    ),
+                  ),
+                  // Botón discreto flotante de audio (sin ocupar espacio en header)
+                  Positioned(
+                    top: 10,
+                    right: 10,
+                    child: Opacity(
+                      opacity: 0.35,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: Colors.black54,
+                          borderRadius: BorderRadius.circular(24),
+                        ),
+                        child: PopupMenuButton<String>(
+                          icon: Icon(
+                            _audioEnabled ? Icons.volume_up : Icons.volume_off,
+                            color: _audioEnabled ? Colors.white : Colors.grey,
+                            size: 22,
+                          ),
+                          tooltip: 'Configuración de audio',
+                          onSelected: (value) {
+                            if (value == 'toggle_audio') {
+                              _toggleAudio();
+                            } else if (value == 'toggle_tts' && kIsWeb) {
+                              setState(() => _ttsEnabled = !_ttsEnabled);
+                            } else if (value == 'test_tts') {
+                              _testTts();
+                            } else if (value == 'exit_role') {
+                              _resetDeviceRole();
+                            }
+                          },
+                          itemBuilder: (context) => [
+                            PopupMenuItem(
+                              value: 'toggle_audio',
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    _audioEnabled ? Icons.volume_off : Icons.volume_up,
+                                    color: _audioEnabled ? Colors.red : Colors.green,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(_audioEnabled ? 'Silenciar sonido' : 'Activar sonido'),
+                                ],
+                              ),
+                            ),
+                            if (kIsWeb) ...[
+                              PopupMenuItem(
+                                value: 'toggle_tts',
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      _ttsEnabled ? Icons.record_voice_over : Icons.voice_over_off,
+                                      color: _ttsEnabled ? Colors.green : Colors.grey,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(_ttsEnabled ? 'Desactivar voz' : 'Activar voz'),
+                                  ],
+                                ),
+                              ),
+                              const PopupMenuItem(
+                                value: 'test_tts',
+                                child: Row(
+                                  children: [
+                                    Icon(Icons.volume_up, color: Colors.blue),
+                                    SizedBox(width: 8),
+                                    Text('Probar voz (solo web)'),
+                                  ],
+                                ),
+                              ),
+                            ],
+                            const PopupMenuItem(
+                              value: 'exit_role',
+                              child: Row(
+                                children: [
+                                  Icon(Icons.exit_to_app_rounded, color: Colors.orange),
+                                  SizedBox(width: 8),
+                                  Text('Cambiar rol / Salir'),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                   Positioned(
@@ -1076,143 +966,151 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
         // 2. Columna Central (40% o 100% si no hay vitrina): Turno Actual Gigante
         Expanded(
           flex: 4,
-          child: Container(
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  Color(0xFF0A0A0A),
-                  Color(0xFF140000),
-                  Color(0xFF0A0A0A),
-                ],
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-              ),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Container(width: 60, height: 3, color: ledPrimary),
-                    const SizedBox(width: 20),
-                    Text(
-                      'TURNO ACTUAL',
-                      style: TextStyle(
-                        color: ledSecondary,
-                        fontSize: context.isTv
-                            ? context.sp(4.5)
-                            : context.sp(5.0),
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 8.0,
-                        shadows: [Shadow(color: ledSecondary, blurRadius: 30)],
-                      ),
-                    ),
-                    const SizedBox(width: 20),
-                    Container(width: 60, height: 3, color: ledPrimary),
+          child: GestureDetector(
+            onTap: _handleLogoTap,
+            onLongPress: _resetDeviceRole,
+            behavior: HitTestBehavior.opaque,
+            child: Container(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    Color(0xFF0A0A0A),
+                    Color(0xFF140000),
+                    Color(0xFF0A0A0A),
                   ],
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
                 ),
-                SizedBox(height: context.hp(4.0)),
-
-                ScaleTransition(
-                  scale: _scaleAnimation,
-                  child: Container(
-                    width: context.isTv ? context.wp(28) : context.wp(34),
-                    height: context.isTv ? context.hp(38) : context.hp(34),
-                    decoration: BoxDecoration(
-                      color: ledPrimary.withValues(alpha: 0.08),
-                      border: Border.all(color: ledPrimary, width: 3.5),
-                      borderRadius: BorderRadius.circular(24),
-                      boxShadow: [
-                        BoxShadow(
-                          color: ledPrimary,
-                          blurRadius: 55,
-                          spreadRadius: 3,
-                        ),
-                      ],
-                    ),
-                    child: Center(
-                      child: Text(
-                        widget.queueManager.formatTicket(currentTicket),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Container(width: 60, height: 3, color: ledPrimary),
+                      const SizedBox(width: 20),
+                      Text(
+                        'TURNO ACTUAL',
                         style: TextStyle(
-                          color: Colors.white,
+                          color: ledSecondary,
                           fontSize: context.isTv
-                              ? context.sp(30.0)
-                              : context.sp(34.0),
+                              ? context.sp(5.0)
+                              : context.sp(5.5),
                           fontWeight: FontWeight.w900,
-                          fontFamily: 'monospace',
-                          shadows: [Shadow(color: ledPrimary, blurRadius: 40)],
+                          letterSpacing: 8.0,
+                          shadows: [Shadow(color: ledSecondary, blurRadius: 30)],
+                        ),
+                      ),
+                      const SizedBox(width: 20),
+                      Container(width: 60, height: 3, color: ledPrimary),
+                    ],
+                  ),
+                  SizedBox(height: context.hp(4.5)),
+
+                  ScaleTransition(
+                    scale: _scaleAnimation,
+                    child: Container(
+                      width: context.isTv ? context.wp(30) : context.wp(35),
+                      height: context.isTv ? context.hp(48) : context.hp(44),
+                      decoration: BoxDecoration(
+                        color: ledPrimary.withValues(alpha: 0.08),
+                        border: Border.all(color: ledPrimary, width: 3.5),
+                        borderRadius: BorderRadius.circular(24),
+                        boxShadow: [
+                          BoxShadow(
+                            color: ledPrimary,
+                            blurRadius: 55,
+                            spreadRadius: 3,
+                          ),
+                        ],
+                      ),
+                      child: Center(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            widget.queueManager.formatTicket(currentTicket),
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: context.isTv
+                                  ? context.sp(36.0)
+                                  : context.sp(40.0),
+                              fontWeight: FontWeight.w900,
+                              fontFamily: 'monospace',
+                              shadows: [Shadow(color: ledPrimary, blurRadius: 40)],
+                            ),
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-                if (showMostrador && mostrador != null && mostrador.isNotEmpty) ...[
-                  SizedBox(height: context.hp(2.5)),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: ledSecondary.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: ledSecondary.withValues(alpha: 0.6), width: 1.5),
-                    ),
-                    child: Text(
-                      mostrador.toUpperCase(),
-                      style: TextStyle(
-                        color: ledSecondary,
-                        fontSize: context.isTv ? context.sp(3.0) : context.sp(3.4),
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 2.0,
+                  if (showMostrador && mostrador != null && mostrador.isNotEmpty) ...[
+                    SizedBox(height: context.hp(2.5)),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: ledSecondary.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: ledSecondary.withValues(alpha: 0.6), width: 1.5),
+                      ),
+                      child: Text(
+                        mostrador.toUpperCase(),
+                        style: TextStyle(
+                          color: ledSecondary,
+                          fontSize: context.isTv ? context.sp(3.2) : context.sp(3.6),
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 2.0,
+                        ),
                       ),
                     ),
-                  ),
+                  ],
+                  if (showClient) ...[
+                    SizedBox(height: context.hp(3.0)),
+                    Container(
+                      width: context.isTv ? context.wp(30) : context.wp(35),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 28,
+                        vertical: 18,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white10,
+                        border: Border.all(color: Colors.white24, width: 2.0),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Column(
+                        children: [
+                          Text(
+                            'CLIENTE / CÉDULA',
+                            style: TextStyle(
+                              color: const Color(0xFF888888),
+                              fontSize: context.sp(2.1),
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 3.0,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            _maskCedula(
+                              widget.queueManager.getIdCardForTicket(currentTicket),
+                            ),
+                            textAlign: TextAlign.center,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: const Color(0xFFD8D8D8),
+                              fontSize: context.isTv
+                                  ? context.sp(4.4)
+                                  : context.sp(5.0),
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 1.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ],
-                if (showClient) ...[
-                  SizedBox(height: context.hp(3.0)),
-                  Container(
-                    width: context.isTv ? context.wp(28) : context.wp(34),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 28,
-                      vertical: 16,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white10,
-                      border: Border.all(color: Colors.white24, width: 2.0),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Column(
-                      children: [
-                        Text(
-                          'CLIENTE / CÉDULA',
-                          style: TextStyle(
-                            color: const Color(0xFF888888),
-                            fontSize: context.sp(2.0),
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 3.0,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          _maskCedula(
-                            widget.queueManager.getIdCardForTicket(currentTicket),
-                          ),
-                          textAlign: TextAlign.center,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: const Color(0xFFD8D8D8),
-                            fontSize: context.isTv
-                                ? context.sp(4.0)
-                                : context.sp(4.6),
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 1.5,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ],
+              ),
             ),
           ),
         ),
@@ -1274,57 +1172,64 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
       children: [
         Expanded(
           flex: 5,
-          child: Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(24),
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  Color(0xFF0A0A0A),
-                  Color(0xFF140000),
-                  Color(0xFF0A0A0A),
-                ],
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-              ),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  'TURNO ACTUAL',
-                  style: TextStyle(
-                    color: ledSecondary,
-                    fontSize: context.sp(3.2),
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 4.5,
-                  ),
+          child: GestureDetector(
+            onTap: _handleLogoTap,
+            onLongPress: _resetDeviceRole,
+            behavior: HitTestBehavior.opaque,
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(24),
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    Color(0xFF0A0A0A),
+                    Color(0xFF140000),
+                    Color(0xFF0A0A0A),
+                  ],
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
                 ),
-                const SizedBox(height: 16),
-                ScaleTransition(
-                  scale: _scaleAnimation,
-                  child: Container(
-                    width: context.wp(46),
-                    height: context.hp(20),
-                    decoration: BoxDecoration(
-                      color: ledPrimary.withValues(alpha: 0.08),
-                      border: Border.all(color: ledPrimary, width: 3),
-                      borderRadius: BorderRadius.circular(20),
-                      boxShadow: [BoxShadow(color: ledPrimary, blurRadius: 35)],
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    'TURNO ACTUAL',
+                    style: TextStyle(
+                      color: ledSecondary,
+                      fontSize: context.sp(3.6),
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 4.5,
                     ),
-                    child: Center(
-                      child: Text(
-                        widget.queueManager.formatTicket(currentTicket),
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: context.sp(10.0),
-                          fontWeight: FontWeight.w900,
-                          fontFamily: 'monospace',
+                  ),
+                  const SizedBox(height: 18),
+                  ScaleTransition(
+                    scale: _scaleAnimation,
+                    child: Container(
+                      width: context.wp(52),
+                      height: context.hp(24),
+                      decoration: BoxDecoration(
+                        color: ledPrimary.withValues(alpha: 0.08),
+                        border: Border.all(color: ledPrimary, width: 3),
+                        borderRadius: BorderRadius.circular(20),
+                        boxShadow: [BoxShadow(color: ledPrimary, blurRadius: 35)],
+                      ),
+                      child: Center(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            widget.queueManager.formatTicket(currentTicket),
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: context.sp(12.0),
+                              fontWeight: FontWeight.w900,
+                              fontFamily: 'monospace',
+                            ),
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
                 if (showMostrador && mostrador != null && mostrador.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   Text(
@@ -1336,21 +1241,22 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
                     ),
                   ),
                 ],
-                if (showClient) ...[
-                  const SizedBox(height: 14),
-                  Text(
-                    _maskCedula(
-                      widget.queueManager.getIdCardForTicket(currentTicket),
+                  if (showClient) ...[
+                    const SizedBox(height: 14),
+                    Text(
+                      _maskCedula(
+                        widget.queueManager.getIdCardForTicket(currentTicket),
+                      ),
+                      style: TextStyle(
+                        color: const Color(0xFFD8D8D8),
+                        fontSize: context.sp(3.4),
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 1.5,
+                      ),
                     ),
-                    style: TextStyle(
-                      color: const Color(0xFFD8D8D8),
-                      fontSize: context.sp(3.2),
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 1.5,
-                    ),
-                  ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),

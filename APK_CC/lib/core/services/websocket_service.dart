@@ -255,9 +255,13 @@ class WebSocketService {
 
         case 'SYSTEM_CONFIG_UPDATED':
           if (messageData['systemConfig'] is Map) {
-            _queueManager?.systemConfigNotifier.value = SystemConfig.fromJson(
+            final cfg = SystemConfig.fromJson(
               Map<String, dynamic>.from(messageData['systemConfig']),
             );
+            _queueManager?.systemConfigNotifier.value = cfg;
+            if (cfg.primaryColor.isNotEmpty) {
+              AppColors.instance.updateFromMap({'primaryColor': cfg.primaryColor});
+            }
           }
           break;
 

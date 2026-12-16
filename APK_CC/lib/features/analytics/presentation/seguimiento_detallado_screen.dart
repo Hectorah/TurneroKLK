@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../../../core/services/queue_manager.dart';
 import '../../../core/services/role_service.dart';
 import '../../../core/utils/responsive_utils.dart';
+import '../../../theme/app_colors.dart';
 import '../../role_selection/presentation/role_selection_screen.dart';
 import 'seguimiento_pedidos_screen.dart';
 
@@ -25,9 +26,9 @@ class SeguimientoDetalladoScreen extends StatefulWidget {
 
 class _SeguimientoDetalladoScreenState extends State<SeguimientoDetalladoScreen> {
   static const Color _systemStone = Color(0xFFF5F5F4);
-  static const Color _systemIndigo = Color(0xFF4F46E5);
   static const Color _systemSlate = Color(0xFF475569);
   static const Color _systemTeal = Color(0xFF0D9488);
+  Color get _primary => AppColors.primary;
 
   DateTime _selectedDate = DateTime.now();
   Map<String, dynamic>? _data;
@@ -128,11 +129,11 @@ class _SeguimientoDetalladoScreenState extends State<SeguimientoDetalladoScreen>
           children: [
             const Icon(Icons.bar_chart_rounded, color: Color(0xFFF59E0B)),
             const SizedBox(width: 8),
-            const Flexible(
+            Flexible(
               child: Text(
                 'Seguimiento Detallado',
                 style: TextStyle(
-                  color: _systemIndigo,
+                  color: _primary,
                   fontWeight: FontWeight.w800,
                   fontSize: 18,
                 ),
@@ -145,7 +146,7 @@ class _SeguimientoDetalladoScreenState extends State<SeguimientoDetalladoScreen>
               decoration: BoxDecoration(
                 color: _source == 'sql'
                     ? _systemTeal.withValues(alpha: 0.12)
-                    : _systemIndigo.withValues(alpha: 0.1),
+                    : _primary.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Text(
@@ -153,7 +154,7 @@ class _SeguimientoDetalladoScreenState extends State<SeguimientoDetalladoScreen>
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.bold,
-                  color: _source == 'sql' ? _systemTeal : _systemIndigo,
+                  color: _source == 'sql' ? _systemTeal : _primary,
                 ),
               ),
             ),
@@ -162,7 +163,7 @@ class _SeguimientoDetalladoScreenState extends State<SeguimientoDetalladoScreen>
         actions: [
           TextButton.icon(
             onPressed: _pickDate,
-            icon: const Icon(Icons.calendar_today_rounded, size: 16, color: _systemIndigo),
+            icon: Icon(Icons.calendar_today_rounded, size: 16, color: _primary),
             label: Text(
               _formattedDate,
               style: const TextStyle(color: _systemSlate, fontWeight: FontWeight.w600),
@@ -186,7 +187,7 @@ class _SeguimientoDetalladoScreenState extends State<SeguimientoDetalladoScreen>
               padding: const EdgeInsets.only(right: 12),
               child: ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: _systemIndigo,
+                  backgroundColor: _primary,
                   foregroundColor: Colors.white,
                 ),
                 onPressed: () {
@@ -243,7 +244,7 @@ class _SeguimientoDetalladoScreenState extends State<SeguimientoDetalladoScreen>
                                     const SizedBox(height: 16),
                                     ElevatedButton.icon(
                                       style: ElevatedButton.styleFrom(
-                                        backgroundColor: _systemIndigo,
+                                        backgroundColor: _primary,
                                         foregroundColor: Colors.white,
                                         padding: const EdgeInsets.symmetric(vertical: 14),
                                       ),
@@ -295,7 +296,7 @@ class _SeguimientoDetalladoScreenState extends State<SeguimientoDetalladoScreen>
         '% Completados',
         '${_data!['PorcentajeCompletadosHoy'] ?? 0}%',
         Icons.pie_chart_rounded,
-        _systemIndigo,
+        _primary,
       ),
     ];
 
@@ -449,7 +450,7 @@ class _SeguimientoDetalladoScreenState extends State<SeguimientoDetalladoScreen>
             ),
             const SizedBox(height: 16),
             _metricRow('Promedio Total', _formatTiempo(_data!['PromedioTiempoTotalSeg']),
-                highlightColor: _systemIndigo),
+                highlightColor: _primary),
             _metricRow('Tiempo Mínimo', _formatTiempo(_data!['TiempoMinimoTotalSeg']),
                 highlightColor: const Color(0xFF10B981)),
             _metricRow('Tiempo Máximo', _formatTiempo(_data!['TiempoMaximoTotalSeg']),

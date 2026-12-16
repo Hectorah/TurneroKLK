@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import '../../../core/models/system_config.dart';
 import '../../../core/services/queue_manager.dart';
 import '../../../theme/app_colors.dart';
@@ -17,9 +18,19 @@ class SystemConfigFormWidget extends StatefulWidget {
 }
 
 class _SystemConfigFormWidgetState extends State<SystemConfigFormWidget> {
-  static const Color _systemIndigo = Color(0xFF4F46E5);
   static const Color _systemTeal = Color(0xFF0D9488);
   static const Color _systemSlate = Color(0xFF475569);
+
+  static const List<Map<String, String>> _presetColors = [
+    {'name': 'Índigo', 'hex': '4F46E5'},
+    {'name': 'Azul Rey', 'hex': '24306E'},
+    {'name': 'Teal', 'hex': '0D9488'},
+    {'name': 'Rojo Retail', 'hex': 'D32F2F'},
+    {'name': 'Naranja', 'hex': 'EA580C'},
+    {'name': 'Violeta', 'hex': '7C3AED'},
+    {'name': 'Esmeralda', 'hex': '059669'},
+    {'name': 'Grafito', 'hex': '334155'},
+  ];
 
   late final TextEditingController _appTitleController;
   late final TextEditingController _storeNameController;
@@ -120,6 +131,54 @@ class _SystemConfigFormWidgetState extends State<SystemConfigFormWidget> {
     );
   }
 
+  Future<void> _applyPrimaryHex(SystemConfig cfg, String hex) async {
+    final cleanHex = hex.trim().replaceFirst('#', '').toUpperCase();
+    if (cleanHex.length != 6) return;
+    String? pin;
+    if (cfg.hasAdminPin) {
+      pin = await _askAdminPinIfNeeded(cfg);
+      if (pin == null) return;
+    }
+    widget.queueManager.updateGlobalColors({'primaryColor': cleanHex});
+    widget.queueManager.updateSystemConfig({'primaryColor': cleanHex}, adminPin: pin);
+    HapticFeedback.selectionClick();
+  }
+
+  void _openColorPickerDialog(SystemConfig cfg) {
+    Color pickerColor = AppColors.primary;
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Elegir Color Principal'),
+        content: SingleChildScrollView(
+          child: ColorPicker(
+            pickerColor: pickerColor,
+            onColorChanged: (c) => pickerColor = c,
+            enableAlpha: false,
+            labelTypes: const [],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              final hex = (pickerColor.toARGB32() & 0xFFFFFF)
+                  .toRadixString(16)
+                  .padLeft(6, '0')
+                  .toUpperCase();
+              Navigator.pop(ctx);
+              _applyPrimaryHex(cfg, hex);
+            },
+            child: const Text('Aplicar'),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _showMostradorDialog([Map<String, dynamic>? mostrador]) {
     final bool isEditing = mostrador != null;
     final ctrl = TextEditingController(text: mostrador?['nombre']?.toString() ?? '');
@@ -205,7 +264,7 @@ class _SystemConfigFormWidgetState extends State<SystemConfigFormWidget> {
                   _sectionCard(
                     title: 'Identidad del Cliente y Parámetros',
                     icon: Icons.store_rounded,
-                    color: _systemIndigo,
+                    color: AppColors.primary,
                     child: Column(
                       children: [
                         TextField(
@@ -256,13 +315,100 @@ class _SystemConfigFormWidgetState extends State<SystemConfigFormWidget> {
                           alignment: Alignment.centerRight,
                           child: ElevatedButton.icon(
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: _systemIndigo,
+                              backgroundColor: AppColors.primary,
                               foregroundColor: Colors.white,
                             ),
                             onPressed: () => _saveIdentity(cfg),
                             icon: const Icon(Icons.save_rounded),
                             label: const Text('Guardar Parámetros'),
                           ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // 1B. COLOR PRINCIPAL GLOBAL (Todas las pantallas excepto Visor LED)
+                  _sectionCard(
+                    title: 'Color Principal Global (Excepto Visor LED)',
+                    icon: Icons.palette_rounded,
+                    color: AppColors.primary,
+                    trailing: TextButton.icon(
+                      onPressed: () => _openColorPickerDialog(cfg),
+                      icon: const Icon(Icons.colorize_rounded),
+                      label: const Text('Personalizar'),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                color: AppColors.primary,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(color: Colors.black12),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                'Color actual: #${AppColors.primaryHex} — Se aplica en Kiosco, Panel, Estadísticas, Seguimiento y Publicidad.',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: _systemSlate,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 10,
+                          children: _presetColors.map((preset) {
+                            final hex = preset['hex']!;
+                            final color = AppColors.parseHex(hex);
+                            final isSelected = AppColors.primaryHex == hex;
+                            return InkWell(
+                              onTap: () => _applyPrimaryHex(cfg, hex),
+                              borderRadius: BorderRadius.circular(10),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 10, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: isSelected
+                                      ? color.withValues(alpha: 0.12)
+                                      : const Color(0xFFF8FAFC),
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color: isSelected ? color : Colors.black12,
+                                    width: isSelected ? 2 : 1,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    CircleAvatar(backgroundColor: color, radius: 9),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      preset['name']!,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: isSelected
+                                            ? FontWeight.w800
+                                            : FontWeight.w600,
+                                        color: _systemSlate,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          }).toList(),
                         ),
                       ],
                     ),

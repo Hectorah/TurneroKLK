@@ -38,9 +38,9 @@ function buildDefaultState() {
       'https://images.unsplash.com/photo-1607623814075-e51df1bdc82f?w=800&auto=format&fit=crop&q=60',
     ],
     colorsMap: {
-      primaryColor: '24306E',
+      primaryColor: sysCfg.primaryColor || '4F46E5',
       secondaryColor: '001756',
-      backgroundColor: 'EFF0F4',
+      backgroundColor: 'F5F5F4',
       surfaceColor: 'FFFFFF',
       accentColor: '4880FF',
       darkBackgroundColor: '010A23',
@@ -594,12 +594,22 @@ class QueueService {
         ...(partialConfig.features || {}),
       },
     });
+    if (partialConfig.primaryColor) {
+      this.state.colorsMap = {
+        ...this.state.colorsMap,
+        primaryColor: String(partialConfig.primaryColor).replace(/^#/, '').toUpperCase(),
+      };
+    }
     this.saveState();
     return this.state.systemConfig;
   }
 
   resetSystemConfigToEnv() {
     this.state.systemConfig = getDefaultSystemConfigFromEnv();
+    this.state.colorsMap = {
+      ...this.state.colorsMap,
+      primaryColor: this.state.systemConfig.primaryColor || '4F46E5',
+    };
     this.saveState();
     return this.state.systemConfig;
   }

@@ -172,8 +172,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
               debugShowCheckedModeBanner: false,
               theme: AppTheme.lightTheme,
               darkTheme: AppTheme.darkTheme,
-              themeMode: (activeRole == DeviceRole.led ||
-                      activeRole == DeviceRole.tvStats)
+              themeMode: activeRole == DeviceRole.led
                   ? ThemeMode.dark
                   : ThemeMode.light,
               home: homeScreen,

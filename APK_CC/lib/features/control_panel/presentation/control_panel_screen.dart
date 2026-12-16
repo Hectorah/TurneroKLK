@@ -41,7 +41,7 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
   static const Color _systemTeal = Color(0xFF0D9488);
   static const Color _systemSlate = Color(0xFF475569);
   static const Color _systemStone = Color(0xFFF5F5F4);
-  static const Color _systemIndigo = Color(0xFF4F46E5);
+  Color get _primary => AppColors.primary;
   static const Color _systemEmerald = Color(0xFF10B981);
   static const Color _systemRose = Color(0xFFEC4899);
   static const Color _systemAmber = Color(0xFFF59E0B);
@@ -301,12 +301,12 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
               width: 36,
               height: 36,
               decoration: BoxDecoration(
-                color: _systemIndigo.withValues(alpha: 0.1),
+                color: _primary.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.control_camera_rounded,
-                color: _systemIndigo,
+                color: _primary,
                 size: 20,
               ),
             ),
@@ -320,7 +320,7 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
                     style: TextStyle(
                       fontSize: context.isTabletOrTv ? context.sp(1.5) : context.sp(2.0),
                       fontWeight: FontWeight.w800,
-                      color: _systemIndigo,
+                      color: _primary,
                       letterSpacing: 0.8,
                     ),
                     overflow: TextOverflow.ellipsis,
@@ -389,9 +389,9 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
         child: TabBar(
           isScrollable: !isWide,
           tabAlignment: isWide ? TabAlignment.fill : TabAlignment.start,
-          labelColor: _systemIndigo,
+          labelColor: _primary,
           unselectedLabelColor: _systemSlate.withValues(alpha: 0.6),
-          indicatorColor: _systemIndigo,
+          indicatorColor: _primary,
           indicatorSize: TabBarIndicatorSize.tab,
           indicatorWeight: 3.0,
           labelStyle: const TextStyle(
@@ -505,7 +505,7 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
       ),
       child: Row(
         children: [
-          const Icon(Icons.location_on_rounded, color: _systemIndigo, size: 22),
+          Icon(Icons.location_on_rounded, color: _primary, size: 22),
           const SizedBox(width: 8),
           Expanded(
             child: DropdownButtonHideUnderline(
@@ -608,7 +608,7 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
       color: Colors.white,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: _systemIndigo.withValues(alpha: 0.15), width: 1.5),
+        side: BorderSide(color: _primary.withValues(alpha: 0.15), width: 1.5),
       ),
       child: Padding(
         padding: EdgeInsets.all(context.sp(2.5)),
@@ -629,7 +629,7 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
               style: TextStyle(
                 fontSize: context.isTabletOrTv ? context.sp(6.5) : context.sp(9.5),
                 fontWeight: FontWeight.w900,
-                color: _systemIndigo,
+                color: _primary,
                 fontFamily: 'monospace',
                 height: 1.0,
               ),
@@ -667,9 +667,9 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
                   ),
                   Text(
                     pending.toString(),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 17,
-                      color: _systemIndigo,
+                      color: _primary,
                       fontWeight: FontWeight.w800,
                     ),
                   ),
@@ -683,7 +683,7 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
                 value: lastTicket > 0 ? (currentTicket / maxNum).clamp(0.0, 1.0) : 0.0,
                 minHeight: 6.0,
                 backgroundColor: _systemSlate.withValues(alpha: 0.1),
-                valueColor: const AlwaysStoppedAnimation<Color>(_systemIndigo),
+                valueColor: AlwaysStoppedAnimation<Color>(_primary),
               ),
             ),
           ],
@@ -712,7 +712,7 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
                   }
                 : null,
             style: OutlinedButton.styleFrom(
-              foregroundColor: _systemIndigo,
+              foregroundColor: _primary,
               padding: const EdgeInsets.symmetric(vertical: 14),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),
@@ -809,7 +809,7 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
                   children: [
                     _miniMetric('ATENDIDOS HOY', atendidosHoy.toString(), _systemTeal),
                     const SizedBox(width: 10),
-                    _miniMetric('ESTA HORA', atendidosHora.toString(), _systemIndigo),
+                    _miniMetric('ESTA HORA', atendidosHora.toString(), _primary),
                     const SizedBox(width: 10),
                     _miniMetric('ESPERA PROM.', '${esperaProm}s', _systemAmber),
                   ],
@@ -871,14 +871,14 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
           children: [
             Row(
               children: [
-                const Icon(Icons.queue_rounded, color: _systemIndigo, size: 20),
+                Icon(Icons.queue_rounded, color: _primary, size: 20),
                 const SizedBox(width: 8),
                 Text(
                   'Cola en Espera (${areaQueue.length})',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.w800,
                     fontSize: 15,
-                    color: _systemIndigo,
+                    color: _primary,
                   ),
                 ),
               ],
@@ -893,11 +893,11 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
                 dense: true,
                 contentPadding: EdgeInsets.zero,
                 leading: CircleAvatar(
-                  backgroundColor: _systemIndigo.withValues(alpha: 0.12),
+                  backgroundColor: _primary.withValues(alpha: 0.12),
                   child: Text(
                     numStr,
-                    style: const TextStyle(
-                      color: _systemIndigo,
+                    style: TextStyle(
+                      color: _primary,
                       fontWeight: FontWeight.w800,
                       fontSize: 12,
                     ),
@@ -1085,13 +1085,13 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
   }
 
   Widget _buildLoadingState() {
-    return const Center(
+    return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          CircularProgressIndicator(color: _systemIndigo),
-          SizedBox(height: 16),
-          Text('Cargando áreas...', style: TextStyle(color: _systemSlate)),
+          CircularProgressIndicator(color: _primary),
+          const SizedBox(height: 16),
+          const Text('Cargando áreas...', style: TextStyle(color: _systemSlate)),
         ],
       ),
     );
@@ -1127,13 +1127,13 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
                   const SizedBox(height: 16),
                   Row(
                     children: [
-                      const Icon(Icons.location_on_rounded, color: _systemIndigo, size: 18),
+                      Icon(Icons.location_on_rounded, color: _primary, size: 18),
                       const SizedBox(width: 6),
                       Text(
                         'Configuración para: $areaNombre',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontWeight: FontWeight.bold,
-                          color: _systemIndigo,
+                          color: _primary,
                           fontSize: 14,
                         ),
                       ),
@@ -1195,7 +1195,7 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
                             ElevatedButton.icon(
                               icon: const Icon(Icons.save_rounded),
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: _systemIndigo,
+                                backgroundColor: _primary,
                                 foregroundColor: Colors.white,
                               ),
                               onPressed: () {

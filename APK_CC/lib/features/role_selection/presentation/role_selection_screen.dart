@@ -4,6 +4,7 @@ import '../../../core/services/queue_manager.dart';
 import '../../../core/services/role_service.dart';
 import '../../../core/services/websocket_service.dart';
 import '../../../core/utils/responsive_utils.dart';
+import '../../../theme/app_colors.dart';
 import '../../../widgets/dynamic_store_logo.dart';
 import '../../analytics/presentation/seguimiento_detallado_screen.dart';
 import '../../analytics/presentation/seguimiento_pedidos_screen.dart';
@@ -38,7 +39,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
   static const Color _systemSlate = Color(0xFF475569);
   static const Color _systemAmber = Color(0xFFF59E0B);
   static const Color _systemStone = Color(0xFFF5F5F4);
-  static const Color _systemIndigo = Color(0xFF4F46E5);
+  Color get _primary => AppColors.primary;
 
   @override
   void initState() {
@@ -332,7 +333,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                   style: TextStyle(
                     fontSize: isWide ? context.sp(2.8) : context.sp(4.5),
                     fontWeight: FontWeight.w800,
-                    color: _systemIndigo,
+                    color: _primary,
                     letterSpacing: 1.2,
                   ),
                 ),
@@ -447,14 +448,14 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(
-                    color: _systemIndigo.withValues(alpha: 0.1),
+                    color: _primary.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
                     'Configurar conexión',
                     style: TextStyle(
                       fontSize: context.sp(1.4),
-                      color: _systemIndigo,
+                      color: _primary,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
@@ -511,7 +512,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
         title: 'Kiosco Digital',
         description: 'Registro de clientes y emisión de tickets de turno',
         icon: Icons.point_of_sale_rounded,
-        color: _systemTeal,
+        color: _primary,
         role: DeviceRole.kiosk,
         width: cardWidth,
       ));
@@ -523,7 +524,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
         title: 'Visor LED',
         description: 'Pantalla informativa para visualización de turnos',
         icon: Icons.tv_rounded,
-        color: _systemIndigo,
+        color: _primary,
         role: DeviceRole.led,
         width: cardWidth,
       ));

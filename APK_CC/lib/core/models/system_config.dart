@@ -163,6 +163,7 @@ class FeatureFlags {
 class SystemConfig {
   final String appTitle;
   final String storeName;
+  final String primaryColor;
   final int maxTicketNumber;
   final int callLockSeconds;
   final bool hasAdminPin;
@@ -173,6 +174,7 @@ class SystemConfig {
   const SystemConfig({
     this.appTitle = 'TurneroKLK',
     this.storeName = 'Turnero KLK',
+    this.primaryColor = '4F46E5',
     this.maxTicketNumber = 99,
     this.callLockSeconds = 2,
     this.hasAdminPin = false,
@@ -187,6 +189,7 @@ class SystemConfig {
     return SystemConfig(
       appTitle: json['appTitle']?.toString() ?? 'TurneroKLK',
       storeName: json['storeName']?.toString() ?? 'Turnero KLK',
+      primaryColor: json['primaryColor']?.toString() ?? '4F46E5',
       maxTicketNumber: (json['maxTicketNumber'] as num?)?.toInt() ?? 99,
       callLockSeconds: (json['callLockSeconds'] as num?)?.toInt() ?? 2,
       hasAdminPin: (json['hasAdminPin'] as bool?) ?? pin.isNotEmpty,
@@ -203,6 +206,7 @@ class SystemConfig {
   Map<String, dynamic> toJson() => {
         'appTitle': appTitle,
         'storeName': storeName,
+        'primaryColor': primaryColor,
         'maxTicketNumber': maxTicketNumber,
         'callLockSeconds': callLockSeconds,
         'envForceOverrides': envForceOverrides,
@@ -213,6 +217,7 @@ class SystemConfig {
   SystemConfig copyWith({
     String? appTitle,
     String? storeName,
+    String? primaryColor,
     int? maxTicketNumber,
     int? callLockSeconds,
     bool? hasAdminPin,
@@ -223,6 +228,7 @@ class SystemConfig {
     return SystemConfig(
       appTitle: appTitle ?? this.appTitle,
       storeName: storeName ?? this.storeName,
+      primaryColor: primaryColor ?? this.primaryColor,
       maxTicketNumber: maxTicketNumber ?? this.maxTicketNumber,
       callLockSeconds: callLockSeconds ?? this.callLockSeconds,
       hasAdminPin: hasAdminPin ?? this.hasAdminPin,

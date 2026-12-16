@@ -804,10 +804,21 @@ wss.on('connection', (ws) => {
               ...queueService.state.colorsMap,
               ...payload.colorsMap,
             };
+            if (payload.colorsMap.primaryColor) {
+              queueService.state.systemConfig.primaryColor = String(
+                payload.colorsMap.primaryColor
+              )
+                .replace(/^#/, '')
+                .toUpperCase();
+            }
             queueService.saveState();
             broadcast({
               type: 'COLORS_UPDATED',
               data: { colorsMap: queueService.state.colorsMap },
+            });
+            broadcast({
+              type: 'SYSTEM_CONFIG_UPDATED',
+              data: { systemConfig: queueService.state.systemConfig },
             });
           }
           break;
@@ -874,6 +885,10 @@ wss.on('connection', (ws) => {
           broadcast({
             type: 'SYSTEM_CONFIG_UPDATED',
             data: { systemConfig: reset },
+          });
+          broadcast({
+            type: 'COLORS_UPDATED',
+            data: { colorsMap: queueService.state.colorsMap },
           });
           break;
         }

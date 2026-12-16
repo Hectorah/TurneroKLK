@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../../../core/services/queue_manager.dart';
 import '../../../core/services/role_service.dart';
 import '../../../core/utils/responsive_utils.dart';
+import '../../../theme/app_colors.dart';
 import '../../role_selection/presentation/role_selection_screen.dart';
 import 'seguimiento_detallado_screen.dart';
 
@@ -25,9 +26,9 @@ class SeguimientoPedidosScreen extends StatefulWidget {
 
 class _SeguimientoPedidosScreenState extends State<SeguimientoPedidosScreen> {
   static const Color _systemStone = Color(0xFFF5F5F4);
-  static const Color _systemIndigo = Color(0xFF4F46E5);
   static const Color _systemSlate = Color(0xFF475569);
   static const Color _systemTeal = Color(0xFF0D9488);
+  Color get _primary => AppColors.primary;
 
   DateTime _selectedDate = DateTime.now();
   List<Map<String, dynamic>> _data = [];
@@ -163,11 +164,11 @@ class _SeguimientoPedidosScreenState extends State<SeguimientoPedidosScreen> {
           children: [
             const Icon(Icons.assignment_rounded, color: Color(0xFF3B82F6)),
             const SizedBox(width: 8),
-            const Flexible(
+            Flexible(
               child: Text(
                 'Seguimiento por Pedido',
                 style: TextStyle(
-                  color: _systemIndigo,
+                  color: _primary,
                   fontWeight: FontWeight.w800,
                   fontSize: 18,
                 ),
@@ -180,7 +181,7 @@ class _SeguimientoPedidosScreenState extends State<SeguimientoPedidosScreen> {
               decoration: BoxDecoration(
                 color: _source == 'sql'
                     ? _systemTeal.withValues(alpha: 0.12)
-                    : _systemIndigo.withValues(alpha: 0.1),
+                    : _primary.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Text(
@@ -188,7 +189,7 @@ class _SeguimientoPedidosScreenState extends State<SeguimientoPedidosScreen> {
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.bold,
-                  color: _source == 'sql' ? _systemTeal : _systemIndigo,
+                  color: _source == 'sql' ? _systemTeal : _primary,
                 ),
               ),
             ),
@@ -197,7 +198,7 @@ class _SeguimientoPedidosScreenState extends State<SeguimientoPedidosScreen> {
         actions: [
           TextButton.icon(
             onPressed: _pickDate,
-            icon: const Icon(Icons.calendar_today_rounded, size: 16, color: _systemIndigo),
+            icon: Icon(Icons.calendar_today_rounded, size: 16, color: _primary),
             label: Text(
               _formattedDate,
               style: const TextStyle(color: _systemSlate, fontWeight: FontWeight.w600),
@@ -213,7 +214,7 @@ class _SeguimientoPedidosScreenState extends State<SeguimientoPedidosScreen> {
               padding: const EdgeInsets.only(right: 12),
               child: ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: _systemIndigo,
+                  backgroundColor: _primary,
                   foregroundColor: Colors.white,
                 ),
                 onPressed: () {
@@ -387,7 +388,7 @@ class _SeguimientoPedidosScreenState extends State<SeguimientoPedidosScreen> {
                 )),
                 DataCell(Text(
                   _formatTiempo(row['TiempoTotalProcesoSeg']),
-                  style: const TextStyle(fontWeight: FontWeight.bold, color: _systemIndigo),
+                  style: TextStyle(fontWeight: FontWeight.bold, color: _primary),
                 )),
               ]);
             }).toList(),
@@ -478,7 +479,7 @@ class _SeguimientoPedidosScreenState extends State<SeguimientoPedidosScreen> {
           style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w800,
-            color: highlight ? _systemIndigo : const Color(0xFF0F172A),
+            color: highlight ? _primary : const Color(0xFF0F172A),
           ),
         ),
       ],

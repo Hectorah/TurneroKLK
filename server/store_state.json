@@ -23,6 +23,34 @@
       "ledColorSecondary": "0xFFFFD600"
     }
   ],
+  "mostradores": [
+    {
+      "id": "mostrador-1",
+      "nombre": "Mostrador 1",
+      "areaId": "",
+      "activo": true
+    },
+    {
+      "id": "mostrador-2",
+      "nombre": "Mostrador 2",
+      "areaId": "",
+      "activo": false
+    },
+    {
+      "id": "mostrador-3",
+      "nombre": "Mostrador 3",
+      "areaId": "",
+      "activo": false
+    },
+    {
+      "id": "mostrador-4",
+      "nombre": "Mostrador 4",
+      "areaId": "",
+      "activo": false
+    }
+  ],
+  "kioskEnabled": true,
+  "pausado": false,
   "productos": [
     {
       "id": 1,
@@ -172,5 +200,47 @@
   "publicidadConfig": {
     "tiempoSegundos": 5,
     "transicionTipo": "fade"
+  },
+  "systemConfig": {
+    "appTitle": "TurneroKLK",
+    "storeName": "Turnero KLK",
+    "defaultAreaId": "general",
+    "defaultAreaName": "Atención General",
+    "maxTicketNumber": 99,
+    "callLockSeconds": 2,
+    "adminPin": "",
+    "envForceOverrides": false,
+    "screens": {
+      "kiosk": true,
+      "led": true,
+      "control": true,
+      "publicidad": true,
+      "tvStats": true,
+      "seguimientoDetallado": true,
+      "seguimientoPedidos": false
+    },
+    "features": {
+      "vitrina": true,
+      "mostradores": true,
+      "turnoRapido": true,
+      "cedulaKiosk": true,
+      "pausaSistema": true,
+      "autoAvanceMostrador": false,
+      "showClientOnLed": true,
+      "showMostradorOnLed": true,
+      "dbEnabled": false
+    }
+  },
+  "colaClientes": [],
+  "historialLlamados": [],
+  "historialHoy": [],
+  "estadisticas": {
+    "atendidosTotal": 0,
+    "atendidosHoy": 0,
+    "fechaHoy": "2026-12-16",
+    "turnosAtendidosPorHora": {},
+    "tiemposEspera": [],
+    "tiemposAtencion": [],
+    "ultimoLlamado": null
   }
 }

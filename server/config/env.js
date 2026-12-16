@@ -32,6 +32,12 @@ function sanitizeSqlIdentifier(value, fallback) {
   return /^[A-Za-z0-9_.]+$/.test(cleaned) ? cleaned : fallback;
 }
 
+function sanitizeHexColor(value, fallback = '4F46E5') {
+  if (!value) return fallback;
+  const cleaned = String(value).trim().replace(/^#/, '').toUpperCase();
+  return /^[0-9A-F]{6}$/.test(cleaned) ? cleaned : fallback;
+}
+
 const envConfig = {
   port: parseIntBounded(process.env.PORT, 8005, 1, 65535),
   corsOrigin: process.env.CORS_ORIGIN || '*',
@@ -62,6 +68,7 @@ function getDefaultSystemConfigFromEnv() {
   return {
     appTitle: process.env.APP_TITLE || 'TurneroKLK',
     storeName: process.env.STORE_NAME || 'Turnero KLK',
+    primaryColor: sanitizeHexColor(process.env.PRIMARY_COLOR, '4F46E5'),
     defaultAreaId: process.env.DEFAULT_AREA_ID || 'general',
     defaultAreaName: process.env.DEFAULT_AREA_NAME || 'Atención General',
     maxTicketNumber: parseIntBounded(process.env.MAX_TICKET_NUMBER, 99, 9, 999),

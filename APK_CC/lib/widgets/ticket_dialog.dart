@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../core/utils/responsive_utils.dart';
+import '../theme/app_colors.dart';
 import 'dynamic_store_logo.dart';
 
 /// Alerta de pantalla completa (Fullscreen Dialog) e imponente que muestra el número de turno asignado.
@@ -60,9 +61,9 @@ class _TicketDialogState extends State<TicketDialog> {
     final double logoHeight = context.isTabletOrTv ? context.hp(10.0) : context.hp(7.0);
 
     return Dialog.fullscreen(
-      backgroundColor: const Color(0xFFF2F2F2),
+      backgroundColor: AppColors.kioskBackground,
       child: Container(
-        color: const Color(0xFFF2F2F2),
+        color: AppColors.kioskBackground,
         child: SafeArea(
           child: Padding(
             padding: EdgeInsets.symmetric(
@@ -127,12 +128,12 @@ class _TicketDialogState extends State<TicketDialog> {
                             color: const Color(0xFF111111), // Negro profundo premium
                             borderRadius: BorderRadius.circular(context.sp(2.5)),
                             border: Border.all(
-                              color: const Color(0xFFD32F2F), // Borde rojo
+                              color: AppColors.primary,
                               width: 3,
                             ),
-                            boxShadow: const [
+                            boxShadow: [
                               BoxShadow(
-                                color: Color(0xFFD32F2F),
+                                color: AppColors.primary,
                                 blurRadius: 25,
                                 spreadRadius: 1,
                               ),
@@ -178,10 +179,10 @@ class _TicketDialogState extends State<TicketDialog> {
                             ],
                           ),
                         
-                        const Text(
+                        Text(
                           '¡RECUERDE ESTE NÚMERO!',
                           style: TextStyle(
-                            color: Color(0xFFD32F2F),
+                            color: AppColors.primary,
                             fontSize: 22,
                             fontWeight: FontWeight.w900,
                             letterSpacing: 2.0,
@@ -197,9 +198,9 @@ class _TicketDialogState extends State<TicketDialog> {
                 Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.tv_rounded,
-                      color: Color(0xFFD32F2F),
+                      color: AppColors.primary,
                       size: 48,
                     ),
                     SizedBox(height: context.hp(1.0)),

@@ -21,12 +21,12 @@ class AppColors {
 
   /// Constructor parametrizable con los colores por defecto especificados por el usuario.
   AppColors({
-    Color primaryColor = const Color(0xFF0046AD),       // Azul Rey
+    Color primaryColor = const Color(0xFF4F46E5),       // Índigo principal parametrizable
     Color secondaryColor = const Color(0xFF64748B),     // Gris secundario
-    Color backgroundColor = const Color(0xFFF8FAFC),    // Fondo claro
+    Color backgroundColor = const Color(0xFFF5F5F4),    // Fondo claro piedra
     Color surfaceColor = const Color(0xFFFFFFFF),       // Superficie blanca
     Color accentColor = const Color(0xFFE2E8F0),        // Acento gris claro
-    Color darkBackgroundColor = const Color(0xFF0F172A), // Fondo oscuro para tema oscuro
+    Color darkBackgroundColor = const Color(0xFF0F172A), // Fondo oscuro para Visor LED
   })  : _primaryColor = primaryColor,
         _secondaryColor = secondaryColor,
         _backgroundColor = backgroundColor,
@@ -58,6 +58,11 @@ class AppColors {
 
   // Colores Principales (Estética Corporativa Retail)
   static Color get primary => instance._primaryColor;
+  static String get primaryHex =>
+      (instance._primaryColor.toARGB32() & 0xFFFFFF)
+          .toRadixString(16)
+          .padLeft(6, '0')
+          .toUpperCase();
   static Color get secondary => instance._secondaryColor;
   static Color get accent => instance._accentColor;
   static Color get foreground => instance._darkBackgroundColor; // #0F172A para texto
@@ -140,13 +145,19 @@ class AppColors {
   }
 
   /// Convierte una cadena Hexadecimal (#RRGGBB o RRGGBB) a una instancia de [Color] de Flutter.
+  static Color parseHex(String hexStr) => _parseHex(hexStr);
+
   static Color _parseHex(String hexStr) {
-    final buffer = StringBuffer();
-    // Agrega el canal Alpha (FF) si es omitido
-    if (hexStr.length == 6 || hexStr.length == 7) {
-      buffer.write('ff');
+    try {
+      final buffer = StringBuffer();
+      final clean = hexStr.trim().replaceFirst('#', '');
+      if (clean.length == 6) {
+        buffer.write('ff');
+      }
+      buffer.write(clean);
+      return Color(int.parse(buffer.toString(), radix: 16));
+    } catch (_) {
+      return const Color(0xFF4F46E5);
     }
-    buffer.write(hexStr.replaceFirst('#', ''));
-    return Color(int.parse(buffer.toString(), radix: 16));
   }
 }
