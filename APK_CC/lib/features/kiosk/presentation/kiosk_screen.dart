@@ -332,8 +332,9 @@ class _KioskScreenState extends State<KioskScreen> {
                   });
                 },
                 child: Container(
-                  width: isLandscape ? 300 : context.wp(40),
-                  height: 150,
+                  width: isLandscape ? 300 : context.wp(74),
+                  height: isLandscape ? 150 : 120,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
                   decoration: BoxDecoration(
                     color: AppColors.primary,
                     borderRadius: BorderRadius.circular(16),
@@ -342,13 +343,16 @@ class _KioskScreenState extends State<KioskScreen> {
                     ],
                   ),
                   child: Center(
-                    child: Text(
-                      area['nombre'].toString().toUpperCase(),
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: context.isTabletOrTv ? context.sp(2.5) : context.sp(3.5),
-                        fontWeight: FontWeight.bold,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        area['nombre'].toString().toUpperCase(),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: context.isTabletOrTv ? 26 : 24,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                   ),
@@ -706,16 +710,18 @@ class _KioskScreenState extends State<KioskScreen> {
                                         color: AppColors.primary,
                                         borderRadius: BorderRadius.circular(10),
                                       ),
-                                      child: Text(
-                                        '${sysConfig.appTitle.toUpperCase()} — GESTOR DE TURNOS',
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                          color: Colors.white,
-                                          fontSize: context.isTabletOrTv
-                                              ? context.sp(1.1)
-                                              : context.sp(1.6),
-                                          fontWeight: FontWeight.w900,
-                                          letterSpacing: 1.5,
+                                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(
+                                          '${sysConfig.appTitle.toUpperCase()} — GESTOR DE TURNOS',
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontSize: context.isTabletOrTv ? 16 : 14,
+                                            fontWeight: FontWeight.w900,
+                                            letterSpacing: 1.5,
+                                          ),
                                         ),
                                       ),
                                     ),

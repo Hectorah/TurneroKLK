@@ -198,6 +198,7 @@ class WebSocketService {
           final areaId = messageData['areaId'];
           final currentTicket = messageData['currentTicket'];
           final lastTicket = messageData['lastTicket'];
+          final currentMostrador = messageData['currentMostrador'];
 
           if (areaId != null && _queueManager != null) {
             final newAreas = List<dynamic>.from(_queueManager!.areasNotifier.value);
@@ -206,6 +207,9 @@ class WebSocketService {
               final updated = Map<String, dynamic>.from(newAreas[index]);
               if (currentTicket != null) updated['currentTicket'] = currentTicket;
               if (lastTicket != null) updated['lastTicket'] = lastTicket;
+              if (currentMostrador != null) {
+                updated['currentMostrador'] = currentMostrador;
+              }
               newAreas[index] = updated;
               _queueManager!.areasNotifier.value = newAreas;
             }

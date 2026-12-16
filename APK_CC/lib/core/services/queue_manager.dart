@@ -152,6 +152,24 @@ class QueueManager {
     return nextTicket;
   }
 
+  /// Retorna los mostradores activos pertenecientes a un área.
+  /// Si el área no tiene mostradores propios, devuelve un mostrador por defecto.
+  List<Map<String, dynamic>> getMostradoresForArea(String areaId) {
+    final all = mostradoresNotifier.value
+        .whereType<Map>()
+        .map((m) => Map<String, dynamic>.from(m))
+        .toList();
+    final forArea = all.where((m) => m['areaId'] == areaId).toList();
+    if (forArea.isNotEmpty) return forArea;
+
+    final generic = all.where((m) => (m['areaId']?.toString() ?? '').isEmpty).toList();
+    if (generic.isNotEmpty) return generic;
+
+    return [
+      {'id': 'default-$areaId', 'nombre': 'Mostrador 1', 'areaId': areaId, 'activo': true}
+    ];
+  }
+
   /// Llama al siguiente turno en el Panel de Control si hay clientes en cola.
   bool callNextTicket(
     String areaId, {
@@ -177,8 +195,12 @@ class QueueManager {
     final newAreas = List<dynamic>.from(areasNotifier.value);
     final index = newAreas.indexWhere((a) => a['id'] == areaId);
     if (index != -1 && ticketId == null) {
-      newAreas[index] = Map<String, dynamic>.from(newAreas[index])
+      final updated = Map<String, dynamic>.from(newAreas[index])
         ..['currentTicket'] = nextTicket;
+      if (mostrador != null && mostrador.isNotEmpty) {
+        updated['currentMostrador'] = mostrador;
+      }
+      newAreas[index] = updated;
       areasNotifier.value = newAreas;
     }
 

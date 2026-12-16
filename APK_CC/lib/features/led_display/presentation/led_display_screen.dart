@@ -10,7 +10,6 @@ import '../../../core/services/role_service.dart';
 import '../../../core/services/queue_manager.dart';
 import '../../../core/services/vitrina_controller.dart';
 import '../../../core/utils/responsive_utils.dart';
-import '../../../widgets/dynamic_store_logo.dart';
 import '../../role_selection/presentation/role_selection_screen.dart';
 
 /// Pantalla 2: Visor LED (Diseñado para Televisores/Smart TVs).
@@ -37,8 +36,6 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
   late final AudioPlayer _audioPlayer;
   late final FlutterTts _flutterTts;
   int _animationRepetitions = 0;
-  DateTime _currentTime = DateTime.now();
-  late final Timer _clockTimer;
   bool _audioEnabled = true;
   bool _audioPreloaded = false;
   bool _ttsEnabled = true; // Text-to-Speech habilitado
@@ -93,15 +90,6 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
       ),
     ]).animate(_animationController);
 
-    // Reloj en tiempo real
-    _clockTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (mounted) {
-        setState(() {
-          _currentTime = DateTime.now();
-        });
-      }
-    });
-
     // Anti-Screensaver hardware: Movimiento invisible para TVs
     _antiScreenSaverTimer = Timer.periodic(const Duration(minutes: 2), (timer) {
       if (mounted) {
@@ -138,7 +126,6 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
   void dispose() {
     widget.queueManager.areasNotifier.removeListener(_handleAreasChange);
     widget.queueManager.lastRecallNotifier.removeListener(_handleRecallEvent);
-    _clockTimer.cancel();
     _animationController.dispose();
     _audioPlayer.dispose();
     _flutterTts.stop();
@@ -170,9 +157,10 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
     if (recall == null || recall['areaId'] != _selectedAreaId) return;
     final int ticketNum = (recall['currentTicket'] as num?)?.toInt() ?? _lastKnownTicket;
     if (ticketNum <= 0) return;
+    final String? mostrador = recall['mostrador']?.toString();
 
     if (_audioEnabled) {
-      _playSound().then((_) => _speakTicketNumber(ticketNum));
+      _playSound().then((_) => _speakTicketNumber(ticketNum, mostrador));
     }
     _animationRepetitions = 0;
     _playTripleAnimation();
@@ -186,13 +174,14 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
     final index = areas.indexWhere((a) => a['id'] == _selectedAreaId);
     if (index != -1) {
       final int currentTicket = areas[index]['currentTicket'] as int;
+      final String? mostrador = areas[index]['currentMostrador']?.toString();
       if (currentTicket != _lastKnownTicket && currentTicket != 0) {
         _lastKnownTicket = currentTicket;
         if (_audioEnabled) {
           // 1. Reproducir sonido de campana
           _playSound().then((_) {
-            // 2. Después de que termine el sonido, decir el número de turno
-            _speakTicketNumber(currentTicket);
+            // 2. Después de que termine el sonido, decir el número de turno y mostrador
+            _speakTicketNumber(currentTicket, mostrador);
           });
 
           // 3. Reiniciar repeticiones de la animación de escala
@@ -240,25 +229,19 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
     });
   }
 
-  /// Usa Text-to-Speech para decir el número de turno actual (solo en web)
-  Future<void> _speakTicketNumber(int ticketNumber) async {
+  /// Usa Text-to-Speech para decir el número de turno actual y mostrador
+  Future<void> _speakTicketNumber(int ticketNumber, [String? mostrador]) async {
     if (!_ttsEnabled || !_ttsInitialized) {
-      debugPrint(
-        'TTS no habilitado o no inicializado: _ttsEnabled=$_ttsEnabled, _ttsInitialized=$_ttsInitialized',
-      );
       return;
     }
 
-    final ticketText = _getTicketSpeechText(ticketNumber);
-
-    debugPrint(
-      'TTS solicitado para turno: $ticketNumber - Texto: "$ticketText"',
-    );
+    final baseText = _getTicketSpeechText(ticketNumber);
+    final ticketText = (mostrador != null && mostrador.trim().isNotEmpty)
+        ? '$baseText, ${mostrador.trim()}'
+        : baseText;
 
     try {
-      // Hablar el número de turno
       await _flutterTts.speak(ticketText);
-      debugPrint('TTS ejecutado correctamente: $ticketText');
     } catch (e) {
       debugPrint('Error en TTS: $e');
     }
@@ -302,19 +285,6 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
         backgroundColor: const Color(0xFF2196F3),
       ),
     );
-  }
-
-  /// Verifica soporte de TTS
-  void _checkTtsSupport() {
-    debugPrint('Verificando soporte TTS...');
-
-    if (kIsWeb) {
-      debugPrint(
-        '⚠️ TTS web requiere interacción del usuario en algunos navegadores/TV',
-      );
-    } else {
-      debugPrint('✅ TTS nativo disponible para Android');
-    }
   }
 
   /// Convierte el número de turno a texto para TTS en español
@@ -398,39 +368,6 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
     }
   }
 
-  /// Widget para cargar imágenes de logos que funcione en web y móvil
-  Widget _buildLogoImage(String assetPath, double size) {
-    debugPrint('Cargando logo: $assetPath');
-
-    return Image.asset(
-      assetPath,
-      width: size,
-      height: size,
-      fit: BoxFit.contain,
-      filterQuality: FilterQuality.high,
-      errorBuilder: (context, error, stackTrace) {
-        debugPrint('ERROR cargando logo $assetPath: $error');
-
-        // Fallback - mostrar iniciales
-        return Container(
-          width: size,
-          height: size,
-          color: Colors.white,
-          child: Center(
-            child: Text(
-              assetPath.contains('klk') ? 'KLK' : 'FP',
-              style: TextStyle(
-                color: const Color(0xFFD32F2F),
-                fontSize: size * 0.3,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-
   void _playTripleAnimation() {
     if (_animationRepetitions < 3 && mounted) {
       _animationController.forward(from: 0.0).then((_) {
@@ -503,45 +440,6 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
     );
   }
 
-  String _formatTime() {
-    final String hour = _currentTime.hour.toString().padLeft(2, '0');
-    final String minute = _currentTime.minute.toString().padLeft(2, '0');
-    final String second = _currentTime.second.toString().padLeft(2, '0');
-    return '$hour:$minute:$second';
-  }
-
-  String _formatDate() {
-    const months = [
-      'enero',
-      'febrero',
-      'marzo',
-      'abril',
-      'mayo',
-      'junio',
-      'julio',
-      'agosto',
-      'septiembre',
-      'octubre',
-      'noviembre',
-      'diciembre',
-    ];
-    const weekdays = [
-      'domingo',
-      'lunes',
-      'martes',
-      'miércoles',
-      'jueves',
-      'viernes',
-      'sábado',
-    ];
-
-    final int weekdayIdx = _currentTime.weekday == 7 ? 0 : _currentTime.weekday;
-    final String dayName = weekdays[weekdayIdx];
-    final String monthName = months[_currentTime.month - 1];
-
-    return '$dayName, ${_currentTime.day} de $monthName';
-  }
-
   String _maskCedula(String? cedula) {
     if (cedula == null || cedula.isEmpty) return '00.000.000';
     final raw = cedula.trim();
@@ -608,7 +506,10 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
           valueListenable: widget.queueManager.systemConfigNotifier,
           builder: (context, sysConfig, _) {
             final bool showVitrina = sysConfig.features.vitrina;
-            final String? activeMostrador = _getActiveMostrador();
+            final String areaMostrador =
+                (areaData['currentMostrador']?.toString() ?? '').trim();
+            final String? activeMostrador =
+                areaMostrador.isNotEmpty ? areaMostrador : _getActiveMostrador();
 
             return Scaffold(
               backgroundColor: const Color(0xFF080808), // Negro profundo de fondo

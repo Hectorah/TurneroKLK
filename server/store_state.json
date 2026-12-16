@@ -8,7 +8,7 @@
       "kioskEnabled": true,
       "apiEnabled": true,
       "apiUrl": "http://192.168.60.79/KLKPOS_FORUM/FRONTWS.asmx/GetClienteSelectRif",
-      "ledColorPrimary": "0xFFF90004",
+      "ledColorPrimary": "0xFF0020F9",
       "ledColorSecondary": "0xFFFFFFFF"
     },
     {
@@ -68,7 +68,7 @@
       "nombre": "Pollo relleno",
       "descripcion": "El mejor corte de la casa\nSuave y jugoso",
       "precio": "$8.20",
-      "imagenUrl": "/uploads/1790690038288-335780466.webp",
+      "imagenUrl": "/uploads/1797433045804-178389814.jpg",
       "carrusel": "A",
       "areaId": "carniceria"
     },
@@ -192,8 +192,9 @@
       "id": "1786043990408",
       "nombre": "KLK",
       "imagenes": [
-        "/uploads/1790690273755-820199516.jpg",
-        "/uploads/1790690301438-132640705.jpg"
+        "/uploads/1790690301438-132640705.jpg",
+        "/uploads/1797433544485-702718913.jpg",
+        "/uploads/1797433605875-589852077.jpg"
       ]
     }
   ],
@@ -204,6 +205,7 @@
   "systemConfig": {
     "appTitle": "TurneroKLK",
     "storeName": "Turnero KLK",
+    "primaryColor": "4F46E5",
     "defaultAreaId": "general",
     "defaultAreaName": "Atención General",
     "maxTicketNumber": 99,
@@ -232,15 +234,88 @@
     }
   },
   "colaClientes": [],
-  "historialLlamados": [],
-  "historialHoy": [],
+  "historialLlamados": [
+    {
+      "id": "carniceria-1797433281903-2",
+      "areaId": "carniceria",
+      "areaNombre": "Carnicería",
+      "numero": 2,
+      "numeroFormateado": "02",
+      "mostrador": "Mostrador 1",
+      "cliente": {
+        "cedula": "26596685",
+        "nombre": "CLIENTE"
+      },
+      "fechaRegistro": "2026-12-16T15:01:21.903Z",
+      "fechaLlamado": "2026-12-16T15:07:39.745Z"
+    },
+    {
+      "id": "carniceria-1797433273942-1",
+      "areaId": "carniceria",
+      "areaNombre": "Carnicería",
+      "numero": 1,
+      "numeroFormateado": "01",
+      "mostrador": "Mostrador 1",
+      "cliente": {
+        "cedula": "26596685",
+        "nombre": "CLIENTE"
+      },
+      "fechaRegistro": "2026-12-16T15:01:13.942Z",
+      "fechaLlamado": "2026-12-16T15:07:26.033Z"
+    }
+  ],
+  "historialHoy": [
+    {
+      "id": "carniceria-1797433273942-1",
+      "areaId": "carniceria",
+      "areaNombre": "Carnicería",
+      "numero": 1,
+      "numeroFormateado": "01",
+      "mostrador": "Mostrador 1",
+      "cliente": {
+        "cedula": "26596685",
+        "nombre": "CLIENTE"
+      },
+      "fechaRegistro": "2026-12-16T15:01:13.942Z",
+      "fechaLlamado": "2026-12-16T15:07:26.033Z",
+      "estado": "Atendido",
+      "tiempoEsperaSeg": 372,
+      "tiempoAtencionSeg": 11,
+      "fechaFinAtencion": "2026-12-16T15:07:36.611Z"
+    },
+    {
+      "id": "carniceria-1797433281903-2",
+      "areaId": "carniceria",
+      "areaNombre": "Carnicería",
+      "numero": 2,
+      "numeroFormateado": "02",
+      "mostrador": "Mostrador 1",
+      "cliente": {
+        "cedula": "26596685",
+        "nombre": "CLIENTE"
+      },
+      "fechaRegistro": "2026-12-16T15:01:21.903Z",
+      "fechaLlamado": "2026-12-16T15:07:39.745Z",
+      "estado": "Llamado",
+      "tiempoEsperaSeg": 378,
+      "tiempoAtencionSeg": null,
+      "fechaFinAtencion": null
+    }
+  ],
   "estadisticas": {
-    "atendidosTotal": 0,
-    "atendidosHoy": 0,
+    "atendidosTotal": 2,
+    "atendidosHoy": 2,
     "fechaHoy": "2026-12-16",
-    "turnosAtendidosPorHora": {},
-    "tiemposEspera": [],
-    "tiemposAtencion": [],
-    "ultimoLlamado": null
+    "turnosAtendidosPorHora": {
+      "11": 2
+    },
+    "tiemposEspera": [
+      372,
+      378
+    ],
+    "tiemposAtencion": [
+      11
+    ],
+    "ultimoLlamado": "2026-12-16T15:07:39.745Z"
   }
 }

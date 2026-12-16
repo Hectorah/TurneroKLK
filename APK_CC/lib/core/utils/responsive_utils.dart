@@ -24,13 +24,14 @@ class ResponsiveUtils {
   }
 
   /// Calcula el tamaño de fuente o espaciado de forma proporcional.
-  /// Utiliza la dimensión menor como base para asegurar que la tipografía mantenga
-  /// proporciones armónicas en orientaciones Portrait y Landscape.
+  /// Usa un piso mínimo de 720dp para que en teléfonos Android (APK) los textos
+  /// mantengan legibilidad profesional sin encogerse demasiado.
   static double scalePercent(BuildContext context, double percent) {
     final double shortSide = screenWidth(context) < screenHeight(context)
         ? screenWidth(context)
         : screenHeight(context);
-    return shortSide * (percent / 100.0);
+    final double effectiveBase = shortSide < 720.0 ? 720.0 : shortSide;
+    return effectiveBase * (percent / 100.0);
   }
 
   /// Determina si la pantalla actual pertenece a una Tablet o TV.
@@ -60,6 +61,12 @@ extension ResponsiveExtensions on BuildContext {
   /// Obtiene un valor escalado para fuentes o paddings basado en la dimensión menor.
   /// Ej: `context.sp(4)` escala la fuente armónicamente.
   double sp(double percent) => ResponsiveUtils.scalePercent(this, percent);
+
+  /// Obtiene un valor escalado garantizando un tamaño mínimo en píxeles lógicos.
+  double spMin(double percent, double minSize) {
+    final val = ResponsiveUtils.scalePercent(this, percent);
+    return val < minSize ? minSize : val;
+  }
 
   /// Indica si la pantalla es de tamaño Tablet o superior.
   bool get isTabletOrTv => ResponsiveUtils.isTabletOrTv(this);

@@ -169,18 +169,18 @@ class _PublicidadScreenState extends State<PublicidadScreen> {
                     Text(
                       'CONTENIDO PUBLICITARIO',
                       style: TextStyle(
-                        fontSize: context.isTabletOrTv ? context.sp(1.9) : context.sp(2.6),
+                        fontSize: context.isTabletOrTv ? 22 : 19,
                         fontWeight: FontWeight.w800,
                         color: _primary,
                         letterSpacing: 0.8,
                       ),
                     ),
-                    SizedBox(height: context.hp(0.3)),
+                    const SizedBox(height: 2),
                     Text(
                       'Explora categorías de contenido visual',
                       style: TextStyle(
-                        fontSize: context.isTabletOrTv ? context.sp(1.3) : context.sp(1.7),
-                        color: _systemSlate.withValues(alpha: 0.7),
+                        fontSize: context.isTabletOrTv ? 14 : 13.5,
+                        color: _systemSlate.withValues(alpha: 0.75),
                         fontWeight: FontWeight.w500,
                       ),
                     ),
@@ -320,22 +320,20 @@ class _PublicidadScreenState extends State<PublicidadScreen> {
               // Nombre de categoría
               Text(
                 nombre.toUpperCase(),
+                textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: context.isTabletOrTv ? context.sp(1.6) : context.sp(2.2),
-                  fontWeight: FontWeight.w700,
+                  fontSize: context.isTabletOrTv ? 18 : 17,
+                  fontWeight: FontWeight.w800,
                   color: _systemSlate,
                   letterSpacing: 0.5,
                 ),
-                
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
-              
-              SizedBox(height: context.hp(0.8)),
-              
+              const SizedBox(height: 8),
               // Contador de imágenes
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: color.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(12),
@@ -345,27 +343,25 @@ class _PublicidadScreenState extends State<PublicidadScreen> {
                   children: [
                     Icon(
                       Icons.photo_library_rounded,
-                      size: context.sp(1.4),
+                      size: 16,
                       color: color,
                     ),
-                    SizedBox(width: 4),
+                    const SizedBox(width: 4),
                     Text(
                       '${imagenes.length} ${imagenes.length == 1 ? 'imagen' : 'imágenes'}',
                       style: TextStyle(
-                        fontSize: context.isTabletOrTv ? context.sp(1.2) : context.sp(1.4),
-                        fontWeight: FontWeight.w600,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
                         color: color,
                       ),
                     ),
                   ],
                 ),
               ),
-              
-              SizedBox(height: context.hp(0.8)),
-              
+              const SizedBox(height: 8),
               // Indicador de acción
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(
                   color: _systemSlate.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(8),
@@ -373,9 +369,9 @@ class _PublicidadScreenState extends State<PublicidadScreen> {
                 child: Text(
                   'Ver contenido',
                   style: TextStyle(
-                    fontSize: context.isTabletOrTv ? context.sp(1.1) : context.sp(1.3),
-                    color: _systemSlate.withValues(alpha: 0.8),
-                    fontWeight: FontWeight.w500,
+                    fontSize: 13,
+                    color: _systemSlate.withValues(alpha: 0.85),
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),

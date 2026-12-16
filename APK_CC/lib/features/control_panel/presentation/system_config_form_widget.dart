@@ -179,44 +179,6 @@ class _SystemConfigFormWidgetState extends State<SystemConfigFormWidget> {
     );
   }
 
-  void _showMostradorDialog([Map<String, dynamic>? mostrador]) {
-    final bool isEditing = mostrador != null;
-    final ctrl = TextEditingController(text: mostrador?['nombre']?.toString() ?? '');
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(isEditing ? 'Editar Mostrador' : 'Nuevo Mostrador'),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          decoration: const InputDecoration(
-            labelText: 'Nombre (ej: Mostrador 1 - Caja)',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancelar'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              final nombre = ctrl.text.trim();
-              if (nombre.isEmpty) return;
-              if (isEditing) {
-                widget.queueManager.updateMostrador(mostrador['id'], nombre);
-              } else {
-                widget.queueManager.addMostrador(nombre);
-              }
-              Navigator.pop(ctx);
-            },
-            child: Text(isEditing ? 'Guardar' : 'Agregar'),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<SystemConfig>(
@@ -576,56 +538,80 @@ class _SystemConfigFormWidgetState extends State<SystemConfigFormWidget> {
                   ),
                   const SizedBox(height: 16),
 
-                  // 4. MOSTRADORES
+                  // 4. RESUMEN DE MOSTRADORES POR ÁREA
                   _sectionCard(
-                    title: 'Mostradores / Puntos de Atención',
+                    title: 'Mostradores por Área',
                     icon: Icons.storefront_rounded,
                     color: const Color(0xFFEA580C),
-                    trailing: TextButton.icon(
-                      onPressed: () => _showMostradorDialog(),
-                      icon: const Icon(Icons.add_rounded),
-                      label: const Text('Agregar'),
-                    ),
                     child: ValueListenableBuilder<List<dynamic>>(
-                      valueListenable: widget.queueManager.mostradoresNotifier,
-                      builder: (context, mostradores, _) {
-                        if (mostradores.isEmpty) {
-                          return const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 12),
-                            child: Text('No hay mostradores activos configurados.'),
-                          );
-                        }
-                        return Column(
-                          children: mostradores.map((m) {
-                            return ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              leading: const CircleAvatar(
-                                backgroundColor: Color(0xFFFFEDD5),
-                                child: Icon(Icons.point_of_sale_rounded,
-                                    color: Color(0xFFEA580C), size: 20),
-                              ),
-                              title: Text(
-                                m['nombre']?.toString() ?? '',
-                                style: const TextStyle(fontWeight: FontWeight.w600),
-                              ),
-                              trailing: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  IconButton(
-                                    icon: const Icon(Icons.edit_rounded, color: Colors.blue),
-                                    onPressed: () => _showMostradorDialog(
-                                      Map<String, dynamic>.from(m),
+                      valueListenable: widget.queueManager.areasNotifier,
+                      builder: (context, areas, _) {
+                        return ValueListenableBuilder<List<dynamic>>(
+                          valueListenable: widget.queueManager.mostradoresNotifier,
+                          builder: (context, _, _) {
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Los mostradores se crean y administran dentro de cada área en la pestaña ÁREAS (si un área no tiene mostradores creados, utiliza 1 por defecto).',
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    color: _systemSlate,
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                ...areas.map((a) {
+                                  final areaId = a['id']?.toString() ?? '';
+                                  final areaNombre = a['nombre']?.toString() ?? '';
+                                  final mostradoresArea =
+                                      widget.queueManager.getMostradoresForArea(areaId);
+                                  return Padding(
+                                    padding: const EdgeInsets.only(bottom: 10),
+                                    child: Row(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        const Icon(Icons.location_on_rounded,
+                                            color: Color(0xFFEA580C), size: 18),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                areaNombre,
+                                                style: const TextStyle(
+                                                  fontWeight: FontWeight.w700,
+                                                  fontSize: 15,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 4),
+                                              Wrap(
+                                                spacing: 6,
+                                                runSpacing: 6,
+                                                children: mostradoresArea
+                                                    .map((m) => Chip(
+                                                          label: Text(
+                                                            m['nombre']?.toString() ?? '',
+                                                            style: const TextStyle(
+                                                              fontSize: 13,
+                                                              fontWeight: FontWeight.w600,
+                                                            ),
+                                                          ),
+                                                          visualDensity:
+                                                              VisualDensity.compact,
+                                                        ))
+                                                    .toList(),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                  ),
-                                  IconButton(
-                                    icon: const Icon(Icons.delete_outline_rounded, color: Colors.red),
-                                    onPressed: () =>
-                                        widget.queueManager.deleteMostrador(m['id']),
-                                  ),
-                                ],
-                              ),
+                                  );
+                                }),
+                              ],
                             );
-                          }).toList(),
+                          },
                         );
                       },
                     ),
@@ -735,8 +721,8 @@ class _SystemConfigFormWidgetState extends State<SystemConfigFormWidget> {
   ) {
     return SwitchListTile(
       contentPadding: EdgeInsets.zero,
-      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
-      subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
+      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15.5)),
+      subtitle: Text(subtitle, style: const TextStyle(fontSize: 13.5)),
       value: value,
       activeThumbColor: _systemTeal,
       onChanged: locked
@@ -757,8 +743,8 @@ class _SystemConfigFormWidgetState extends State<SystemConfigFormWidget> {
   ) {
     return SwitchListTile(
       contentPadding: EdgeInsets.zero,
-      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
-      subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
+      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15.5)),
+      subtitle: Text(subtitle, style: const TextStyle(fontSize: 13.5)),
       value: value,
       activeThumbColor: const Color(0xFF8B5CF6),
       onChanged: locked

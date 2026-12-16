@@ -18,6 +18,7 @@ function buildDefaultState() {
         nombre: sysCfg.defaultAreaName || 'Atención General',
         currentTicket: 0,
         lastTicket: 0,
+        currentMostrador: '',
         kioskEnabled: true,
         apiEnabled: false,
         apiUrl: '',
@@ -26,10 +27,12 @@ function buildDefaultState() {
       },
     ],
     mostradores: [
-      { id: 'mostrador-1', nombre: 'Mostrador 1', areaId: '', activo: true },
-      { id: 'mostrador-2', nombre: 'Mostrador 2', areaId: '', activo: true },
-      { id: 'mostrador-3', nombre: 'Mostrador 3', areaId: '', activo: true },
-      { id: 'mostrador-4', nombre: 'Mostrador 4', areaId: '', activo: true },
+      {
+        id: `mostrador-${sysCfg.defaultAreaId || 'general'}-1`,
+        nombre: 'Mostrador 1',
+        areaId: sysCfg.defaultAreaId || 'general',
+        activo: true,
+      },
     ],
     kioskEnabled: true,
     pausado: false,
@@ -102,12 +105,31 @@ class QueueService {
           nombre: a.nombre,
           currentTicket: a.currentTicket || 0,
           lastTicket: a.lastTicket || 0,
+          currentMostrador: a.currentMostrador || '',
           kioskEnabled: a.kioskEnabled !== undefined ? a.kioskEnabled : true,
           apiEnabled: a.apiEnabled !== undefined ? a.apiEnabled : false,
           apiUrl: a.apiUrl || '',
           ledColorPrimary: a.ledColorPrimary || '0xFFD32F2F',
           ledColorSecondary: a.ledColorSecondary || '0xFFFFD600',
         }));
+
+        // Asegurar que cada área tenga al menos un mostrador propio por defecto
+        const loadedMostradores = Array.isArray(saved.mostradores)
+          ? saved.mostradores.filter((m) => m && m.areaId)
+          : [];
+        loadedAreas.forEach((area) => {
+          const hasForArea = loadedMostradores.some(
+            (m) => m.areaId === area.id && m.activo !== false
+          );
+          if (!hasForArea) {
+            loadedMostradores.push({
+              id: `mostrador-${area.id}-1`,
+              nombre: 'Mostrador 1',
+              areaId: area.id,
+              activo: true,
+            });
+          }
+        });
 
         const firstAreaId = loadedAreas[0].id;
         const loadedProductos = (saved.productos || defaults.productos).map((p) => ({
@@ -118,7 +140,7 @@ class QueueService {
         return {
           ...defaults,
           areas: loadedAreas,
-          mostradores: saved.mostradores || defaults.mostradores,
+          mostradores: loadedMostradores.length > 0 ? loadedMostradores : defaults.mostradores,
           kioskEnabled: saved.kioskEnabled !== undefined ? saved.kioskEnabled : true,
           pausado: saved.pausado !== undefined ? saved.pausado : false,
           promoImages: saved.promoImages || defaults.promoImages,
@@ -153,6 +175,7 @@ class QueueService {
           nombre: a.nombre,
           currentTicket: a.currentTicket || 0,
           lastTicket: a.lastTicket || 0,
+          currentMostrador: a.currentMostrador || '',
           kioskEnabled: a.kioskEnabled !== undefined ? a.kioskEnabled : true,
           apiEnabled: a.apiEnabled !== undefined ? a.apiEnabled : false,
           apiUrl: a.apiUrl || '',
@@ -373,6 +396,13 @@ class QueueService {
     }
 
     area.currentTicket = nextNumber;
+    const areaMostradores = this.state.mostradores.filter(
+      (m) => m.activo && m.areaId === area.id
+    );
+    const resolvedMostrador =
+      (mostrador && String(mostrador).trim()) ||
+      (areaMostradores.length > 0 ? areaMostradores[0].nombre : 'Mostrador 1');
+    area.currentMostrador = resolvedMostrador;
     this._verificarResetDiario();
 
     const nowIso = new Date().toISOString();
@@ -390,7 +420,7 @@ class QueueService {
       areaNombre: area.nombre,
       numero: nextNumber,
       numeroFormateado: this.formatTicketNumber(nextNumber),
-      mostrador: mostrador || null,
+      mostrador: resolvedMostrador,
       cliente: {
         cedula: colaItem ? colaItem.cedula : (this.ticketIdCards.get(nextNumber) || null),
         nombre: colaItem ? colaItem.nombre : 'CLIENTE',
@@ -444,6 +474,9 @@ class QueueService {
     if (target < 0) target = 0;
 
     area.currentTicket = target;
+    if (mostrador !== null && mostrador !== undefined) {
+      area.currentMostrador = String(mostrador).trim();
+    }
     if (area.currentTicket > area.lastTicket && area.lastTicket !== 0) {
       area.lastTicket = area.currentTicket;
     }
@@ -558,6 +591,7 @@ class QueueService {
       if (area) {
         area.currentTicket = 0;
         area.lastTicket = 0;
+        area.currentMostrador = '';
       }
       this.state.colaClientes = this.state.colaClientes.filter((c) => c.areaId !== areaId);
       this.turnoActualPorArea.delete(areaId);
@@ -565,6 +599,7 @@ class QueueService {
       this.state.areas.forEach((a) => {
         a.currentTicket = 0;
         a.lastTicket = 0;
+        a.currentMostrador = '';
       });
       this.state.colaClientes = [];
       this.turnoActualPorArea.clear();
@@ -644,9 +679,47 @@ class QueueService {
   deleteMostrador(id) {
     const idx = this.state.mostradores.findIndex((m) => m.id === id);
     if (idx === -1) return false;
+    const areaId = this.state.mostradores[idx].areaId;
     this.state.mostradores[idx].activo = false;
+    // Si el área quedó sin mostradores activos, crear el mostrador por defecto
+    if (areaId) {
+      const remaining = this.state.mostradores.filter((m) => m.activo && m.areaId === areaId);
+      if (remaining.length === 0) {
+        this.state.mostradores.push({
+          id: `mostrador-${areaId}-${Date.now()}`,
+          nombre: 'Mostrador 1',
+          areaId,
+          activo: true,
+        });
+      }
+    }
     this.saveState();
     return true;
+  }
+
+  /**
+   * Reemplaza la lista de mostradores de un área (usado al crear/editar el área).
+   * Si no se proporcionan nombres, garantiza un mostrador por defecto ("Mostrador 1").
+   */
+  syncMostradoresForArea(areaId, nombresLista = []) {
+    const cleaned = (Array.isArray(nombresLista) ? nombresLista : [])
+      .map((n) => String(n || '').trim())
+      .filter((n) => n.length > 0);
+    const finalNames = cleaned.length > 0 ? cleaned : ['Mostrador 1'];
+
+    // Desactivar mostradores anteriores de esta área
+    this.state.mostradores = this.state.mostradores.filter((m) => m.areaId !== areaId);
+
+    finalNames.forEach((nombre, index) => {
+      this.state.mostradores.push({
+        id: `mostrador-${areaId}-${Date.now()}-${index}`,
+        nombre,
+        areaId,
+        activo: true,
+      });
+    });
+    this.saveState();
+    return this.state.mostradores.filter((m) => m.activo);
   }
 
   /**

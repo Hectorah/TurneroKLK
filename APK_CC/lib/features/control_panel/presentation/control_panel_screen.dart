@@ -49,7 +49,6 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
   @override
   void initState() {
     super.initState();
-    _selectedMostrador = widget.roleService.getSelectedMostrador();
 
     _btnAnimController = AnimationController(
       vsync: this,
@@ -65,8 +64,10 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
       final areas = widget.queueManager.areasNotifier.value;
       if (areas.isNotEmpty) {
         final firstArea = areas.first;
+        final firstId = firstArea['id'] as String;
         setState(() {
-          _selectedAreaId = firstArea['id'] as String;
+          _selectedAreaId = firstId;
+          _selectedMostrador = widget.roleService.getSelectedMostrador(firstId);
         });
         _apiUrlController.text = (firstArea['apiUrl'] as String?) ?? '';
       }
@@ -111,15 +112,38 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
     super.dispose();
   }
 
+  String? _resolveMostradorToUse() {
+    final areaMostradores =
+        widget.queueManager.getMostradoresForArea(_selectedAreaId);
+    final names = areaMostradores
+        .map((m) => m['nombre']?.toString() ?? '')
+        .where((n) => n.isNotEmpty)
+        .toList();
+    if (_selectedMostrador != null && names.contains(_selectedMostrador)) {
+      return _selectedMostrador;
+    }
+    if (names.length == 1) {
+      return names.first;
+    }
+    return null;
+  }
+
   void _handleCallNext(BuildContext context, {String? ticketId}) {
     if (_isCalling) return;
     final sysConfig = widget.queueManager.systemConfigNotifier.value;
+    final areaMostradores =
+        widget.queueManager.getMostradoresForArea(_selectedAreaId);
+    final resolvedMostrador = _resolveMostradorToUse();
+
     if (sysConfig.features.mostradores &&
-        (_selectedMostrador == null || _selectedMostrador!.isEmpty) &&
-        widget.queueManager.mostradoresNotifier.value.isNotEmpty) {
+        areaMostradores.length > 1 &&
+        (resolvedMostrador == null || resolvedMostrador.isEmpty)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Selecciona un mostrador antes de llamar el turno'),
+          content: Text(
+            'Selecciona un mostrador de esta área antes de llamar el turno',
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+          ),
           backgroundColor: _systemAmber,
         ),
       );
@@ -133,7 +157,7 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
       _btnAnimController.forward();
       final bool advanced = widget.queueManager.callNextTicket(
         _selectedAreaId,
-        mostrador: _selectedMostrador,
+        mostrador: resolvedMostrador,
         ticketId: ticketId,
       );
 
@@ -185,7 +209,7 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
     widget.queueManager.setCurrentTicket(
       _selectedAreaId,
       ticketNum,
-      mostrador: _selectedMostrador,
+      mostrador: _resolveMostradorToUse(),
     );
     _manualTicketController.clear();
     FocusScope.of(context).unfocus();
@@ -318,7 +342,7 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
                   Text(
                     'PANEL DE CONTROL',
                     style: TextStyle(
-                      fontSize: context.isTabletOrTv ? context.sp(1.5) : context.sp(2.0),
+                      fontSize: context.isTabletOrTv ? 20 : 18,
                       fontWeight: FontWeight.w800,
                       color: _primary,
                       letterSpacing: 0.8,
@@ -328,8 +352,8 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
                   Text(
                     '${sysConfig.storeName} • Gestión operativa',
                     style: TextStyle(
-                      fontSize: context.isTabletOrTv ? context.sp(1.0) : context.sp(1.2),
-                      color: _systemSlate.withValues(alpha: 0.7),
+                      fontSize: context.isTabletOrTv ? 13 : 12.5,
+                      color: _systemSlate.withValues(alpha: 0.75),
                       fontWeight: FontWeight.w500,
                     ),
                     overflow: TextOverflow.ellipsis,
@@ -375,7 +399,7 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
   PreferredSizeWidget _buildCustomTabBar(BuildContext context, bool showVitrinaTab) {
     final bool isWide = context.isTabletOrTv;
     return PreferredSize(
-      preferredSize: const Size.fromHeight(48),
+      preferredSize: const Size.fromHeight(54),
       child: Container(
         decoration: BoxDecoration(
           color: Colors.white,
@@ -390,23 +414,23 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
           isScrollable: !isWide,
           tabAlignment: isWide ? TabAlignment.fill : TabAlignment.start,
           labelColor: _primary,
-          unselectedLabelColor: _systemSlate.withValues(alpha: 0.6),
+          unselectedLabelColor: _systemSlate.withValues(alpha: 0.65),
           indicatorColor: _primary,
           indicatorSize: TabBarIndicatorSize.tab,
           indicatorWeight: 3.0,
           labelStyle: const TextStyle(
-            fontWeight: FontWeight.w600,
-            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            fontSize: 13,
             letterSpacing: 0.3,
           ),
           tabs: [
-            const Tab(icon: Icon(Icons.play_circle_fill_rounded, size: 18), text: 'OPERACIÓN'),
-            const Tab(icon: Icon(Icons.category_rounded, size: 18), text: 'ÁREAS'),
-            const Tab(icon: Icon(Icons.settings_rounded, size: 18), text: 'GESTIÓN'),
+            const Tab(icon: Icon(Icons.play_circle_fill_rounded, size: 20), text: 'OPERACIÓN'),
+            const Tab(icon: Icon(Icons.category_rounded, size: 20), text: 'ÁREAS'),
+            const Tab(icon: Icon(Icons.settings_rounded, size: 20), text: 'GESTIÓN'),
             if (showVitrinaTab)
-              const Tab(icon: Icon(Icons.storefront_rounded, size: 18), text: 'VITRINA'),
-            const Tab(icon: Icon(Icons.ads_click_rounded, size: 18), text: 'PUBLICIDAD'),
-            const Tab(icon: Icon(Icons.tune_rounded, size: 18), text: 'SISTEMA'),
+              const Tab(icon: Icon(Icons.storefront_rounded, size: 20), text: 'VITRINA'),
+            const Tab(icon: Icon(Icons.ads_click_rounded, size: 20), text: 'PUBLICIDAD'),
+            const Tab(icon: Icon(Icons.tune_rounded, size: 20), text: 'SISTEMA'),
           ],
         ),
       ),
@@ -439,22 +463,28 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
             final int queueCount = areaQueue.isNotEmpty ? areaQueue.length : pending;
 
             return SingleChildScrollView(
-              padding: EdgeInsets.all(context.sp(2.2)),
+              padding: EdgeInsets.all(context.isTabletOrTv ? 20 : 14),
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 1000),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      // Selectores de Área y Mostrador
+                      // Selectores de Área y Mostrador (en columna en móvil APK para máxima claridad)
                       if (sysConfig.features.mostradores)
-                        Row(
-                          children: [
-                            Expanded(child: _buildAreaSelector(context, areas)),
-                            const SizedBox(width: 12),
-                            Expanded(child: _buildMostradorSelector(context)),
-                          ],
-                        )
+                        if (context.isTabletOrTv)
+                          Row(
+                            children: [
+                              Expanded(child: _buildAreaSelector(context, areas)),
+                              const SizedBox(width: 12),
+                              Expanded(child: _buildMostradorSelector(context)),
+                            ],
+                          )
+                        else ...[
+                          _buildAreaSelector(context, areas),
+                          const SizedBox(height: 10),
+                          _buildMostradorSelector(context),
+                        ]
                       else
                         _buildAreaSelector(context, areas),
 
@@ -513,8 +543,8 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
                 value: _selectedAreaId,
                 isExpanded: true,
                 style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
                   color: _systemSlate,
                 ),
                 items: areas.map((a) {
@@ -525,7 +555,10 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
                 }).toList(),
                 onChanged: (val) {
                   if (val != null) {
-                    setState(() => _selectedAreaId = val);
+                    setState(() {
+                      _selectedAreaId = val;
+                      _selectedMostrador = widget.roleService.getSelectedMostrador(val);
+                    });
                     _syncAreaUrlListener();
                   }
                 },
@@ -540,13 +573,20 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
   Widget _buildMostradorSelector(BuildContext context) {
     return ValueListenableBuilder<List<dynamic>>(
       valueListenable: widget.queueManager.mostradoresNotifier,
-      builder: (context, mostradores, _) {
-        final names = mostradores
+      builder: (context, _, _) {
+        final areaMostradores =
+            widget.queueManager.getMostradoresForArea(_selectedAreaId);
+        final names = areaMostradores
             .map((m) => m['nombre']?.toString() ?? '')
             .where((n) => n.isNotEmpty)
             .toList();
-        final String? validSelection =
-            names.contains(_selectedMostrador) ? _selectedMostrador : null;
+
+        String? validSelection;
+        if (names.contains(_selectedMostrador)) {
+          validSelection = _selectedMostrador;
+        } else if (names.length == 1) {
+          validSelection = names.first;
+        }
 
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
@@ -569,11 +609,11 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
                 child: DropdownButtonHideUnderline(
                   child: DropdownButton<String>(
                     value: validSelection,
-                    hint: const Text('Elegir Mostrador'),
+                    hint: const Text('Elegir Mostrador', style: TextStyle(fontSize: 16)),
                     isExpanded: true,
                     style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
                       color: _systemSlate,
                     ),
                     items: names.map((n) {
@@ -581,7 +621,7 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
                     }).toList(),
                     onChanged: (val) {
                       setState(() => _selectedMostrador = val);
-                      widget.roleService.saveSelectedMostrador(val);
+                      widget.roleService.saveSelectedMostrador(val, _selectedAreaId);
                     },
                   ),
                 ),
@@ -617,17 +657,17 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
             Text(
               'TURNO ACTUAL',
               style: TextStyle(
-                fontSize: context.isTabletOrTv ? context.sp(1.4) : context.sp(1.8),
-                fontWeight: FontWeight.w700,
-                color: _systemSlate.withValues(alpha: 0.7),
-                letterSpacing: 1.0,
+                fontSize: context.isTabletOrTv ? 16 : 15,
+                fontWeight: FontWeight.w800,
+                color: _systemSlate.withValues(alpha: 0.75),
+                letterSpacing: 1.2,
               ),
             ),
             const SizedBox(height: 8),
             Text(
               formatted,
               style: TextStyle(
-                fontSize: context.isTabletOrTv ? context.sp(6.5) : context.sp(9.5),
+                fontSize: context.isTabletOrTv ? 76 : 68,
                 fontWeight: FontWeight.w900,
                 color: _primary,
                 fontFamily: 'monospace',
@@ -635,13 +675,13 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
               ),
             ),
             if (cedula != null && cedula.isNotEmpty) ...[
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               Text(
                 cedula,
                 style: const TextStyle(
                   fontWeight: FontWeight.w700,
                   color: _systemTeal,
-                  fontSize: 15,
+                  fontSize: 16,
                 ),
               ),
             ],
@@ -706,7 +746,7 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
                 ? () {
                     widget.queueManager.recallTicket(
                       _selectedAreaId,
-                      mostrador: _selectedMostrador,
+                      mostrador: _resolveMostradorToUse(),
                     );
                     HapticFeedback.lightImpact();
                   }
@@ -716,18 +756,18 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
               padding: const EdgeInsets.symmetric(vertical: 14),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),
-            icon: const Icon(Icons.campaign_rounded),
-            label: const Text('Rellamar', style: TextStyle(fontWeight: FontWeight.bold)),
+            icon: const Icon(Icons.campaign_rounded, size: 20),
+            label: const Text('Rellamar', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
           ),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 8),
         Expanded(
           child: ElevatedButton.icon(
             onPressed: hasActive
                 ? () {
                     widget.queueManager.finishTicket(
                       _selectedAreaId,
-                      mostrador: _selectedMostrador,
+                      mostrador: _resolveMostradorToUse(),
                     );
                     HapticFeedback.mediumImpact();
                     if (sysConfig.features.autoAvanceMostrador) {
@@ -743,11 +783,11 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
               padding: const EdgeInsets.symmetric(vertical: 14),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),
-            icon: const Icon(Icons.check_circle_outline_rounded),
-            label: const Text('Atender', style: TextStyle(fontWeight: FontWeight.bold)),
+            icon: const Icon(Icons.check_circle_outline_rounded, size: 20),
+            label: const Text('Atender', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
           ),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 8),
         Expanded(
           child: OutlinedButton.icon(
             onPressed: hasActive
@@ -761,8 +801,8 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
               padding: const EdgeInsets.symmetric(vertical: 14),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),
-            icon: const Icon(Icons.skip_next_rounded),
-            label: const Text('Saltar', style: TextStyle(fontWeight: FontWeight.bold)),
+            icon: const Icon(Icons.skip_next_rounded, size: 20),
+            label: const Text('Saltar', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
           ),
         ),
       ],

@@ -519,6 +519,7 @@ wss.on('connection', (ws) => {
               data: {
                 areaId: area.id,
                 currentTicket: area.currentTicket,
+                currentMostrador: area.currentMostrador,
                 turno,
                 historialLlamados: queueService.state.historialLlamados.slice(0, 10),
               },
@@ -602,6 +603,7 @@ wss.on('connection', (ws) => {
                 areaId: area.id,
                 currentTicket: area.currentTicket,
                 lastTicket: area.lastTicket,
+                currentMostrador: area.currentMostrador,
                 turno,
               },
             });
@@ -644,14 +646,24 @@ wss.on('connection', (ws) => {
         case 'ADD_AREA': {
           const newArea = payload.area;
           if (newArea && !queueService.state.areas.some((a) => a.id === newArea.id)) {
+            const mostradoresIniciales = Array.isArray(newArea.mostradores)
+              ? newArea.mostradores
+              : Array.isArray(payload.mostradores)
+                ? payload.mostradores
+                : [];
+            delete newArea.mostradores;
+
             newArea.currentTicket = 0;
             newArea.lastTicket = 0;
+            newArea.currentMostrador = '';
             newArea.kioskEnabled = newArea.kioskEnabled !== undefined ? newArea.kioskEnabled : true;
             newArea.apiEnabled = newArea.apiEnabled !== undefined ? newArea.apiEnabled : false;
             newArea.apiUrl = newArea.apiUrl !== undefined ? newArea.apiUrl : '';
             newArea.ledColorPrimary = newArea.ledColorPrimary || '0xFFD32F2F';
             newArea.ledColorSecondary = newArea.ledColorSecondary || '0xFFFFD600';
             queueService.state.areas.push(newArea);
+
+            queueService.syncMostradoresForArea(newArea.id, mostradoresIniciales);
 
             const baseId =
               queueService.state.productos.length > 0
@@ -675,6 +687,13 @@ wss.on('connection', (ws) => {
             queueService.saveState();
             broadcast({ type: 'AREAS_UPDATED', data: { areas: queueService.state.areas } });
             broadcast({
+              type: 'MOSTRADORES_UPDATED',
+              data: {
+                mostradores: queueService.state.mostradores.filter((m) => m.activo),
+                allMostradores: queueService.state.mostradores,
+              },
+            });
+            broadcast({
               type: 'PRODUCTOS_UPDATED',
               data: { productos: queueService.state.productos },
             });
@@ -693,6 +712,17 @@ wss.on('connection', (ws) => {
                 queueService.state.areas[idx].ledColorPrimary = updatedArea.ledColorPrimary;
               if (updatedArea.ledColorSecondary !== undefined)
                 queueService.state.areas[idx].ledColorSecondary = updatedArea.ledColorSecondary;
+              if (Array.isArray(updatedArea.mostradores) || Array.isArray(payload.mostradores)) {
+                const list = updatedArea.mostradores || payload.mostradores;
+                queueService.syncMostradoresForArea(updatedArea.id, list);
+                broadcast({
+                  type: 'MOSTRADORES_UPDATED',
+                  data: {
+                    mostradores: queueService.state.mostradores.filter((m) => m.activo),
+                    allMostradores: queueService.state.mostradores,
+                  },
+                });
+              }
               queueService.saveState();
               broadcast({ type: 'AREAS_UPDATED', data: { areas: queueService.state.areas } });
             }
@@ -710,8 +740,18 @@ wss.on('connection', (ws) => {
             queueService.state.colaClientes = queueService.state.colaClientes.filter(
               (c) => c.areaId !== areaId
             );
+            queueService.state.mostradores = queueService.state.mostradores.filter(
+              (m) => m.areaId !== areaId
+            );
             queueService.saveState();
             broadcast({ type: 'AREAS_UPDATED', data: { areas: queueService.state.areas } });
+            broadcast({
+              type: 'MOSTRADORES_UPDATED',
+              data: {
+                mostradores: queueService.state.mostradores.filter((m) => m.activo),
+                allMostradores: queueService.state.mostradores,
+              },
+            });
             broadcast({
               type: 'PRODUCTOS_UPDATED',
               data: { productos: queueService.state.productos },

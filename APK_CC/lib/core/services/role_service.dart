@@ -52,11 +52,24 @@ class RoleService {
     return _prefs.containsKey(_roleKey);
   }
 
-  /// Obtiene el mostrador seleccionado localmente por este operador.
-  String? getSelectedMostrador() => _prefs.getString(_mostradorKey);
+  /// Obtiene el mostrador seleccionado localmente por este operador (opcionalmente por área).
+  String? getSelectedMostrador([String? areaId]) {
+    if (areaId != null && areaId.isNotEmpty) {
+      final byArea = _prefs.getString('${_mostradorKey}_$areaId');
+      if (byArea != null && byArea.isNotEmpty) return byArea;
+    }
+    return _prefs.getString(_mostradorKey);
+  }
 
-  /// Guarda el mostrador seleccionado localmente.
-  Future<bool> saveSelectedMostrador(String? mostrador) async {
+  /// Guarda el mostrador seleccionado localmente (por área y global).
+  Future<bool> saveSelectedMostrador(String? mostrador, [String? areaId]) async {
+    if (areaId != null && areaId.isNotEmpty) {
+      if (mostrador == null || mostrador.isEmpty) {
+        await _prefs.remove('${_mostradorKey}_$areaId');
+      } else {
+        await _prefs.setString('${_mostradorKey}_$areaId', mostrador);
+      }
+    }
     if (mostrador == null || mostrador.isEmpty) {
       return await _prefs.remove(_mostradorKey);
     }

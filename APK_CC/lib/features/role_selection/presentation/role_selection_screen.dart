@@ -331,18 +331,18 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                   sysConfig.appTitle.toUpperCase(),
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontSize: isWide ? context.sp(2.8) : context.sp(4.5),
+                    fontSize: isWide ? 32 : 26,
                     fontWeight: FontWeight.w800,
                     color: _primary,
                     letterSpacing: 1.2,
                   ),
                 ),
-                SizedBox(height: context.hp(0.5)),
+                const SizedBox(height: 6),
                 Text(
                   '${sysConfig.storeName} • Selecciona el modo de operación',
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontSize: isWide ? context.sp(1.4) : context.sp(2.2),
+                    fontSize: isWide ? 16 : 15,
                     color: _systemSlate,
                     fontWeight: FontWeight.w500,
                   ),
@@ -409,10 +409,10 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                           : isConnecting
                               ? _systemAmber
                               : const Color(0xFFEF4444),
-                      size: context.sp(2.2),
+                      size: 22,
                     ),
                   ),
-                  SizedBox(width: context.wp(2)),
+                  const SizedBox(width: 10),
                   Text(
                     isConnecting
                         ? 'Conectando al servidor...'
@@ -420,8 +420,8 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                             ? 'Conexión establecida'
                             : 'Servidor desconectado',
                     style: TextStyle(
-                      fontSize: context.sp(1.8),
-                      fontWeight: FontWeight.w600,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
                       color: isConnected
                           ? _systemTeal
                           : isConnecting
@@ -431,32 +431,33 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                   ),
                 ],
               ),
-              SizedBox(height: context.hp(0.8)),
+              const SizedBox(height: 8),
               Text(
                 serverIp.isNotEmpty
                     ? 'Servidor: $serverIp'
                     : 'Sin servidor configurado',
-                style: TextStyle(
-                  fontSize: context.sp(1.5),
+                style: const TextStyle(
+                  fontSize: 14.5,
                   color: _systemSlate,
+                  fontWeight: FontWeight.w500,
                 ),
                 textAlign: TextAlign.center,
               ),
-              SizedBox(height: context.hp(1)),
+              const SizedBox(height: 10),
               GestureDetector(
                 onTap: _navigateToIpConfig,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                   decoration: BoxDecoration(
                     color: _primary.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(6),
+                    borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
                     'Configurar conexión',
                     style: TextStyle(
-                      fontSize: context.sp(1.4),
+                      fontSize: 14,
                       color: _primary,
-                      fontWeight: FontWeight.w500,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
@@ -629,14 +630,14 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
-                  padding: EdgeInsets.all(isWide ? 14 : context.sp(2)),
+                  padding: EdgeInsets.all(isWide ? 14 : 16),
                   decoration: BoxDecoration(
                     color: color.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Icon(
                     icon,
-                    size: isWide ? 34 : context.sp(5),
+                    size: isWide ? 34 : 38,
                     color: color,
                   ),
                 ),
@@ -644,8 +645,8 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                 Text(
                   title,
                   style: TextStyle(
-                    fontSize: isWide ? 17 : context.sp(2.8),
-                    fontWeight: FontWeight.w700,
+                    fontSize: isWide ? 17 : 20,
+                    fontWeight: FontWeight.w800,
                     color: _systemSlate,
                   ),
                   textAlign: TextAlign.center,
@@ -654,8 +655,8 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                 Text(
                   description,
                   style: TextStyle(
-                    fontSize: isWide ? 13 : context.sp(1.9),
-                    color: _systemSlate.withValues(alpha: 0.72),
+                    fontSize: isWide ? 13 : 14.5,
+                    color: _systemSlate.withValues(alpha: 0.78),
                     height: 1.35,
                   ),
                   textAlign: TextAlign.center,
@@ -664,7 +665,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                 ),
                 const SizedBox(height: 12),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                   decoration: BoxDecoration(
                     color: color.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(20),
@@ -672,8 +673,8 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                   child: Text(
                     'Seleccionar',
                     style: TextStyle(
-                      fontSize: isWide ? 12 : context.sp(1.6),
-                      fontWeight: FontWeight.w600,
+                      fontSize: isWide ? 12.5 : 14,
+                      fontWeight: FontWeight.w700,
                       color: color,
                     ),
                   ),

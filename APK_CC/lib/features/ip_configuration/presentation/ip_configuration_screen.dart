@@ -165,18 +165,19 @@ class _IpConfigurationScreenState extends State<IpConfigurationScreen> {
                   // Título
                   Text(
                     'CONFIGURACIÓN DE RED',
+                    textAlign: TextAlign.center,
                     style: TextStyle(
-                      fontSize: isTv ? context.sp(3.0) : context.sp(5.5),
+                      fontSize: isTv ? 30 : 25,
                       fontWeight: FontWeight.w900,
                       color: AppColors.primary,
-                      letterSpacing: 2.0,
+                      letterSpacing: 1.5,
                     ),
                   ),
                   SizedBox(height: context.hp(1)),
                   Text(
                     'Ingresa la IP del servidor local para sincronizar dispositivos',
                     style: TextStyle(
-                      fontSize: isTv ? context.sp(1.6) : context.sp(3.2),
+                      fontSize: isTv ? 17 : 15.5,
                       color: AppColors.kioskTextSecondary,
                       fontWeight: FontWeight.w500,
                     ),
@@ -240,9 +241,9 @@ class _IpConfigurationScreenState extends State<IpConfigurationScreen> {
 
                           // Mensajes de error
                           if (_connectionError.isNotEmpty)
-                            Text(_connectionError, style: TextStyle(color: AppColors.error, fontSize: context.sp(1.8))),
+                            Text(_connectionError, style: TextStyle(color: AppColors.error, fontSize: 15, fontWeight: FontWeight.w600)),
                           if (_connectionStatus.isNotEmpty)
-                            Text(_connectionStatus, style: TextStyle(color: AppColors.primary, fontSize: context.sp(1.8))),
+                            Text(_connectionStatus, style: TextStyle(color: AppColors.primary, fontSize: 15, fontWeight: FontWeight.w600)),
                           SizedBox(height: context.hp(1)),
 
                           // Botón CONECTAR
@@ -259,19 +260,19 @@ class _IpConfigurationScreenState extends State<IpConfigurationScreen> {
                                 elevation: 3,
                               ),
                               child: _isConnecting
-                                  ? Row(
+                                  ? const Row(
                                       mainAxisAlignment: MainAxisAlignment.center,
                                       children: [
                                         SizedBox(
-                                          width: context.sp(2),
-                                          height: context.sp(2),
+                                          width: 20,
+                                          height: 20,
                                           child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                                         ),
-                                        SizedBox(width: context.wp(2)),
-                                        Text('Conectando...', style: TextStyle(fontSize: context.sp(2.2), fontWeight: FontWeight.w600)),
+                                        SizedBox(width: 10),
+                                        Text('Conectando...', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
                                       ],
                                     )
-                                  : Text('CONECTAR', style: TextStyle(fontSize: context.sp(2.2), fontWeight: FontWeight.w600, letterSpacing: 1)),
+                                  : const Text('CONECTAR', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, letterSpacing: 1)),
                             ),
                           ),
                         ],
