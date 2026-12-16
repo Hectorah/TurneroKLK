@@ -30,13 +30,13 @@ node server.js
 ```
 
 El servidor mostrará:
-- URL HTTP: http://localhost:3005
-- URL WebSocket: ws://localhost:3005
-- IP local para dispositivos: 192.168.x.x:3005
+- URL HTTP: http://localhost:8005
+- URL WebSocket: ws://localhost:8005
+- IP local para dispositivos: 192.168.x.x:8005
 
 ## Endpoints
 
-### WebSocket (ws://localhost:3005)
+### WebSocket (ws://localhost:8005)
 
 El servidor acepta los siguientes mensajes:
 
@@ -61,7 +61,7 @@ El servidor acepta los siguientes mensajes:
 - `COLORS_UPDATED`: Colores actualizados
 - `PONG`: Respuesta a ping
 
-### HTTP (http://localhost:3005)
+### HTTP (http://localhost:8005)
 
 - `GET /status`: Verificar estado del servidor y clientes conectados
 
@@ -79,13 +79,13 @@ El servidor mantiene en memoria:
 
 1. Ejecutar el servidor en tu PC
 2. Anotar la IP local que muestra el servidor
-3. En cada dispositivo Android, ingresar la IP en formato: `192.168.x.x:3005`
+3. En cada dispositivo Android, ingresar la IP en formato: `192.168.x.x:8005`
 4. Todos los dispositivos deben estar en la misma red Wi-Fi
 
 ## Solución de Problemas
 
 ### El servidor no inicia
-- Verificar que el puerto 3005 no esté en uso
+- Verificar que el puerto 8005 no esté en uso
 - Reinstalar dependencias: `npm install`
 
 ### Los dispositivos no se conectan

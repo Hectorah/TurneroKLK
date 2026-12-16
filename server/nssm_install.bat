@@ -19,9 +19,9 @@ if %errorlevel% neq 0 (
 REM ==========================================
 REM CONFIGURACIÓN DEL SERVICIO
 REM ==========================================
-set "SERVICE_NAME=carniceria-turnos"
-set "DISPLAY_NAME=Servidor de Turnos Carniceria"
-set "DESCRIPTION=Servicio de Windows para la sincronizacion de turnos en red local"
+set "SERVICE_NAME=TurneroKLK"
+set "DISPLAY_NAME=TurneroKLK - Servidor Unificado"
+set "DESCRIPTION=Servicio de Windows para TurneroKLK (Web, APK y SQL Server opcional)"
 
 REM Ruta por defecto del ejecutable de NSSM
 set "NSSM_EXE=nssm.exe"

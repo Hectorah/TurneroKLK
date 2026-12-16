@@ -6,10 +6,10 @@
       "currentTicket": 0,
       "lastTicket": 0,
       "kioskEnabled": true,
-      "apiEnabled": false,
-      "apiUrl": "",
-      "ledColorPrimary": "0xFFFE0004",
-      "ledColorSecondary": "0xFFF9F9FC"
+      "apiEnabled": true,
+      "apiUrl": "http://192.168.60.79/KLKPOS_FORUM/FRONTWS.asmx/GetClienteSelectRif",
+      "ledColorPrimary": "0xFFF90004",
+      "ledColorSecondary": "0xFFFFFFFF"
     },
     {
       "id": "charcuteria",
@@ -30,7 +30,7 @@
       "nombre": "Carne de primera",
       "descripcion": "Corte especial seleccionado\npor nuestros maestros carniceros",
       "precio": "$8.50",
-      "imagenUrl": "/uploads/1786549502522-57243367.jpg",
+      "imagenUrl": "/uploads/1790690031289-720187017.jpg",
       "carrusel": "A",
       "areaId": "carniceria"
     },
@@ -40,7 +40,7 @@
       "nombre": "Pollo relleno",
       "descripcion": "El mejor corte de la casa\nSuave y jugoso",
       "precio": "$8.20",
-      "imagenUrl": "/uploads/1786549542521-391000732.jpg",
+      "imagenUrl": "/uploads/1790690038288-335780466.webp",
       "carrusel": "A",
       "areaId": "carniceria"
     },
@@ -50,7 +50,7 @@
       "nombre": "COMANDANTE ETERNO",
       "descripcion": "Aquí no se habla mal de chavez",
       "precio": "$3.80",
-      "imagenUrl": "/uploads/1787683203731-821024294.jpg",
+      "imagenUrl": "/uploads/1790690051490-974685798.jpg",
       "carrusel": "A",
       "areaId": "carniceria"
     },
@@ -60,7 +60,7 @@
       "nombre": "Pollo Picado",
       "descripcion": "Pollo Picado de la mejor calidad",
       "precio": "$5.50",
-      "imagenUrl": "/uploads/1786560211584-721508321.jpg",
+      "imagenUrl": "/uploads/1790690175085-65535633.jpg",
       "carrusel": "B",
       "areaId": "carniceria"
     },
@@ -161,24 +161,16 @@
   ],
   "publicidadSecciones": [
     {
-      "id": "1785894584644",
-      "nombre": "Carnes",
-      "imagenes": [
-        "/uploads/1785945083908-372810281.jpg",
-        "/uploads/1786028961543-594079887.jpg",
-        "/uploads/1786029019653-172819243.png"
-      ]
-    },
-    {
       "id": "1786043990408",
       "nombre": "KLK",
       "imagenes": [
-        "/uploads/1786563462805-180762717.mp4"
+        "/uploads/1790690273755-820199516.jpg",
+        "/uploads/1790690301438-132640705.jpg"
       ]
     }
   ],
   "publicidadConfig": {
-    "tiempoSegundos": 20,
+    "tiempoSegundos": 5,
     "transicionTipo": "fade"
   }
 }

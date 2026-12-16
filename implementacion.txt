@@ -1,0 +1,12 @@
+utlizar skills/SKILL_Frontend.MD 
+
+vamos a trabajar en la version web, necesito comenzar con el diseno en la carpeta Desing 
+esta el frontend visual que vas a utlizar para reemplanzar el de las siguientes ventanas 
+nota: solo las que te voy a mencionar las demas no las toques y solo visual funcionamiento no cambies nada. 
+
+principal: Gestor de turnos seleccione el rol 
+
+publicidad: seleccone una categoria 
+
+Panel de control: operacion - areas - gestion - publicidad
+

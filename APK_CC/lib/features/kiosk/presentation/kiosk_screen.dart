@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'dart:async';
+import '../../../core/models/system_config.dart';
 import '../../../core/services/role_service.dart';
 import '../../../core/services/queue_manager.dart';
 import '../../../core/utils/responsive_utils.dart';
@@ -124,12 +125,30 @@ class _KioskScreenState extends State<KioskScreen> {
         }
       }
     }
+
+    // Si no hubo nombre por API y SQL Server está activo, consultar en backend
+    final sysConfig = widget.queueManager.systemConfigNotifier.value;
+    if (customerName.isEmpty && sysConfig.features.dbEnabled) {
+      if (mounted) setState(() => _isValidating = true);
+      try {
+        final dbCliente = await widget.queueManager.buscarClienteBackend(_idNumber);
+        if (dbCliente != null && dbCliente['nombre'] != null) {
+          customerName = dbCliente['nombre'].toString();
+        }
+      } finally {
+        if (mounted) setState(() => _isValidating = false);
+      }
+    }
     
-    // Emite el nuevo turno de forma circular (de 1 a 99)
-    final int newTicketNumber = widget.queueManager.issueNewTicket(_selectedAreaId!);
+    // Emite el nuevo turno de forma circular
+    final int newTicketNumber = widget.queueManager.issueNewTicket(
+      _selectedAreaId!,
+      cedula: _idNumber,
+      nombre: customerName.isEmpty ? null : customerName,
+      rapido: false,
+    );
 
     // Guarda la cédula asociada al turno (y el nombre si existe)
-    // Usamos el idCard original y le anexamos el nombre si se encontró
     final displayIdCard = customerName.isNotEmpty ? '$_idNumber - $customerName' : _idNumber;
     widget.queueManager.setTicketIdCard(_selectedAreaId!, newTicketNumber, displayIdCard);
 
@@ -143,6 +162,37 @@ class _KioskScreenState extends State<KioskScreen> {
         },
       ).then((_) {
         // Al cerrar el diálogo, se limpia el estado local
+        if (mounted) {
+          setState(() {
+            _idNumber = '';
+            _selectedAreaId = null;
+          });
+        }
+      });
+    }
+  }
+
+  /// Emite un turno rápido sin solicitar cédula.
+  void _onQuickTicket() {
+    if (_selectedAreaId == null || _isValidating) return;
+    HapticFeedback.mediumImpact();
+
+    final int newTicketNumber = widget.queueManager.issueNewTicket(
+      _selectedAreaId!,
+      rapido: true,
+    );
+
+    if (mounted) {
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (BuildContext context) {
+          return TicketDialog(
+            ticketNumber: newTicketNumber,
+            idCard: 'TURNO RÁPIDO',
+          );
+        },
+      ).then((_) {
         if (mounted) {
           setState(() {
             _idNumber = '';
@@ -311,7 +361,14 @@ class _KioskScreenState extends State<KioskScreen> {
     );
   }
 
-  Widget _buildIdInput(double displayHeight, bool isLandscape) {
+  Widget _buildIdInput(
+    double displayHeight,
+    bool isLandscape,
+    SystemConfig sysConfig,
+  ) {
+    final bool requireCedula = sysConfig.features.cedulaKiosk;
+    final bool allowQuickTurn = sysConfig.features.turnoRapido;
+
     return Padding(
       padding: EdgeInsets.symmetric(
         horizontal: context.wp(4.0),
@@ -334,66 +391,144 @@ class _KioskScreenState extends State<KioskScreen> {
                 label: const Text('Volver a Áreas', style: TextStyle(color: Color(0xFFD32F2F))),
               ),
             ),
-          // Título
-          Text(
-            'Ingrese su Cédula',
-            style: TextStyle(
-              fontSize: context.isTabletOrTv ? context.sp(3.2) : context.sp(4.8),
-              fontWeight: FontWeight.w900,
-              color: const Color(0xFF111111),
-            ),
-          ),
-          SizedBox(height: context.hp(2.5)),
 
-          // Campo de ingreso de cédula centrado y compacto (Responsive)
-          Container(
-            constraints: BoxConstraints(
-              maxWidth: isLandscape ? 420 : double.infinity,
+          if (requireCedula) ...[
+            // Título
+            Text(
+              'Ingrese su Cédula',
+              style: TextStyle(
+                fontSize: context.isTabletOrTv ? context.sp(3.2) : context.sp(4.8),
+                fontWeight: FontWeight.w900,
+                color: const Color(0xFF111111),
+              ),
             ),
-            height: displayHeight,
-            padding: EdgeInsets.symmetric(horizontal: context.wp(4.0)),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF7F7F7),
-              borderRadius: BorderRadius.circular(context.sp(1.5)),
-              border: Border.all(color: const Color(0xFFD32F2F), width: 2.5),
+            SizedBox(height: context.hp(2.5)),
+
+            // Campo de ingreso de cédula centrado y compacto (Responsive)
+            Container(
+              constraints: BoxConstraints(
+                maxWidth: isLandscape ? 420 : double.infinity,
+              ),
+              height: displayHeight,
+              padding: EdgeInsets.symmetric(horizontal: context.wp(4.0)),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF7F7F7),
+                borderRadius: BorderRadius.circular(context.sp(1.5)),
+                border: Border.all(color: const Color(0xFFD32F2F), width: 2.5),
+              ),
+              child: Center(
+                child: _isValidating
+                    ? const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          CircularProgressIndicator(color: Color(0xFFD32F2F)),
+                          SizedBox(width: 16),
+                          Text(
+                            'Validando...',
+                            style: TextStyle(
+                              fontSize: 24,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFFD32F2F),
+                            ),
+                          )
+                        ],
+                      )
+                    : Text(
+                        _idNumber.isEmpty ? '_ _ _ _ _ _ _ _' : _formatIdNumber(_idNumber),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: context.isTabletOrTv ? context.sp(4.2) : context.sp(5.8),
+                          fontWeight: FontWeight.w900,
+                          color: _idNumber.isEmpty ? const Color(0xFFBBBBBB) : const Color(0xFF111111),
+                          letterSpacing: 2.0,
+                        ),
+                      ),
+              ),
             ),
-            child: Center(
-              child: _isValidating
-                  ? const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        CircularProgressIndicator(color: Color(0xFFD32F2F)),
-                        SizedBox(width: 16),
-                        Text(
-                          'Validando...',
-                          style: TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFFD32F2F),
-                          ),
-                        )
-                      ],
-                    )
-                  : Text(
-                      _idNumber.isEmpty ? '_ _ _ _ _ _ _ _' : _formatIdNumber(_idNumber),
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: context.isTabletOrTv ? context.sp(4.2) : context.sp(5.8),
-                        fontWeight: FontWeight.w900,
-                        color: _idNumber.isEmpty ? const Color(0xFFBBBBBB) : const Color(0xFF111111),
-                        letterSpacing: 2.0,
+            SizedBox(height: context.hp(3.0)),
+
+            // Teclado Numérico
+            CustomNumericKeyboard(
+              onKeyPressed: _onKeyPress,
+              onDeletePressed: _onDelete,
+              onConfirmPressed: _onConfirm,
+            ),
+            if (allowQuickTurn) ...[
+              SizedBox(height: context.hp(2.0)),
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: isLandscape ? 420 : double.infinity,
+                ),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: _onQuickTicket,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.primary,
+                      side: BorderSide(color: AppColors.primary, width: 2),
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
                       ),
                     ),
+                    icon: const Icon(Icons.flash_on_rounded, size: 24),
+                    label: Text(
+                      'TURNO RÁPIDO (SIN CÉDULA)',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: context.isTabletOrTv ? context.sp(1.5) : context.sp(2.2),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ] else ...[
+            SizedBox(height: context.hp(4.0)),
+            Icon(
+              Icons.confirmation_number_rounded,
+              size: context.isTabletOrTv ? context.sp(8.0) : context.sp(12.0),
+              color: AppColors.primary,
             ),
-          ),
-          SizedBox(height: context.hp(3.0)),
-
-          // Teclado Numérico
-          CustomNumericKeyboard(
-            onKeyPressed: _onKeyPress,
-            onDeletePressed: _onDelete,
-            onConfirmPressed: _onConfirm,
-          ),
+            SizedBox(height: context.hp(2.5)),
+            Text(
+              'Presione el botón para obtener su turno',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: context.isTabletOrTv ? context.sp(2.4) : context.sp(3.4),
+                fontWeight: FontWeight.w800,
+                color: const Color(0xFF111111),
+              ),
+            ),
+            SizedBox(height: context.hp(3.5)),
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: isLandscape ? 420 : double.infinity,
+              ),
+              child: SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: _onQuickTicket,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 22),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
+                  icon: const Icon(Icons.add_circle_outline_rounded, size: 28),
+                  label: Text(
+                    'OBTENER TURNO',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w900,
+                      fontSize: context.isTabletOrTv ? context.sp(2.0) : context.sp(2.8),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
           SizedBox(height: context.hp(2.5)),
 
           // Nota de privacidad de pie de página
@@ -439,183 +574,179 @@ class _KioskScreenState extends State<KioskScreen> {
               horizontal: outerPadding,
               vertical: context.hp(2.0),
             ),
-            child: ValueListenableBuilder<List<dynamic>>(
-              valueListenable: widget.queueManager.areasNotifier,
-              builder: (context, areas, _) {
-                // Determinar si el kiosco del área seleccionada está activo
-                // Si aún no hay área seleccionada, mostrar el flujo normal
-                bool isEnabled = true;
-                if (_selectedAreaId != null) {
-                  final selectedArea = areas.firstWhere(
-                    (a) => a['id'] == _selectedAreaId,
-                    orElse: () => <String, dynamic>{},
-                  );
-                  isEnabled = (selectedArea['kioskEnabled'] as bool?) ?? true;
-                }
+            child: ValueListenableBuilder<SystemConfig>(
+              valueListenable: widget.queueManager.systemConfigNotifier,
+              builder: (context, sysConfig, _) {
+                return ValueListenableBuilder<bool>(
+                  valueListenable: widget.queueManager.pausadoNotifier,
+                  builder: (context, isPaused, _) {
+                    return ValueListenableBuilder<List<dynamic>>(
+                      valueListenable: widget.queueManager.areasNotifier,
+                      builder: (context, areas, _) {
+                        // Determinar si el kiosco del área seleccionada está activo
+                        bool isEnabled = !isPaused;
+                        if (isEnabled && _selectedAreaId != null) {
+                          final selectedArea = areas.firstWhere(
+                            (a) => a['id'] == _selectedAreaId,
+                            orElse: () => <String, dynamic>{},
+                          );
+                          isEnabled = (selectedArea['kioskEnabled'] as bool?) ?? true;
+                        }
 
-                // ----------------------------------------------------
-                // CASO KIOSCO DESHABILITADO (Cola suspendida para el área)
-                // ----------------------------------------------------
-                if (!isEnabled) {
-                  return Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      SizedBox(height: context.hp(10)),
-                      GestureDetector(
-                        onTap: _handleLogoTap,
-                        onLongPress: _resetDeviceRole,
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            DynamicStoreLogo(
-                              height: logoHeight,
-                            ),
-                            Container(
-                              width: 1.5,
-                              height: 48,
-                              color: const Color(
-                                0xFFD32F2F,
-                              ).withValues(alpha: 0.3),
-                              margin: EdgeInsets.symmetric(
-                                horizontal: context.wp(3),
-                              ),
-                            ),
-                            _buildAssetLogo(
-                              path: 'assets/logos/logo_klk.png',
-                              height: logoHeight,
-                            ),
-                          ],
-                        ),
-                      ),
-                      SizedBox(height: context.hp(5.0)),
-                      Card(
-                        color: AppColors.white,
-                        elevation: 4,
-                        shadowColor: Colors.black.withValues(alpha: 0.08),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(context.sp(2.5)),
-                        ),
-                        child: Padding(
-                          padding: EdgeInsets.all(context.wp(6.0)),
-                          child: Column(
+                        if (!isEnabled) {
+                          return Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Icon(
-                                Icons.no_accounts_rounded,
-                                size: context.isTabletOrTv
-                                    ? context.sp(7.0)
-                                    : context.sp(12.0),
-                                color: const Color(0xFFD32F2F),
-                              ),
-                              SizedBox(height: context.hp(3.0)),
-                              Text(
-                                'COLA SUSPENDIDA',
-                                style: TextStyle(
-                                  fontSize: context.isTabletOrTv
-                                      ? context.sp(2.6)
-                                      : context.sp(4.5),
-                                  fontWeight: FontWeight.w900,
-                                  color: const Color(0xFF111111),
-                                  letterSpacing: 1.0,
+                              SizedBox(height: context.hp(10)),
+                              GestureDetector(
+                                onTap: _handleLogoTap,
+                                onLongPress: _resetDeviceRole,
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    DynamicStoreLogo(height: logoHeight),
+                                    Container(
+                                      width: 1.5,
+                                      height: 48,
+                                      color: const Color(0xFFD32F2F).withValues(alpha: 0.3),
+                                      margin: EdgeInsets.symmetric(horizontal: context.wp(3)),
+                                    ),
+                                    _buildAssetLogo(
+                                      path: 'assets/logos/logo_klk.png',
+                                      height: logoHeight,
+                                    ),
+                                  ],
                                 ),
                               ),
-                              SizedBox(height: context.hp(1.5)),
-                              Text(
-                                'Disculpe las molestias. El mostrador ha deshabilitado la cola temporalmente por saturación o cierre de jornada.',
-                                style: TextStyle(
-                                  fontSize: context.isTabletOrTv
-                                      ? context.sp(1.4)
-                                      : context.sp(2.4),
-                                  color: const Color(0xFF666666),
-                                  fontWeight: FontWeight.w500,
-                                  height: 1.4,
+                              SizedBox(height: context.hp(5.0)),
+                              Card(
+                                color: AppColors.white,
+                                elevation: 4,
+                                shadowColor: Colors.black.withValues(alpha: 0.08),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(context.sp(2.5)),
                                 ),
-                                textAlign: TextAlign.center,
+                                child: Padding(
+                                  padding: EdgeInsets.all(context.wp(6.0)),
+                                  child: Column(
+                                    children: [
+                                      Icon(
+                                        isPaused
+                                            ? Icons.pause_circle_filled_rounded
+                                            : Icons.no_accounts_rounded,
+                                        size: context.isTabletOrTv
+                                            ? context.sp(7.0)
+                                            : context.sp(12.0),
+                                        color: const Color(0xFFD32F2F),
+                                      ),
+                                      SizedBox(height: context.hp(3.0)),
+                                      Text(
+                                        isPaused ? 'SISTEMA EN PAUSA' : 'COLA SUSPENDIDA',
+                                        style: TextStyle(
+                                          fontSize: context.isTabletOrTv
+                                              ? context.sp(2.6)
+                                              : context.sp(4.5),
+                                          fontWeight: FontWeight.w900,
+                                          color: const Color(0xFF111111),
+                                          letterSpacing: 1.0,
+                                        ),
+                                      ),
+                                      SizedBox(height: context.hp(1.5)),
+                                      Text(
+                                        isPaused
+                                            ? 'El sistema está temporalmente en pausa. Por favor espere un momento.'
+                                            : 'Disculpe las molestias. El mostrador ha deshabilitado la cola temporalmente por saturación o cierre de jornada.',
+                                        style: TextStyle(
+                                          fontSize: context.isTabletOrTv
+                                              ? context.sp(1.4)
+                                              : context.sp(2.4),
+                                          color: const Color(0xFF666666),
+                                          fontWeight: FontWeight.w500,
+                                          height: 1.4,
+                                        ),
+                                        textAlign: TextAlign.center,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              SizedBox(height: context.hp(4.0)),
+                              TextButton.icon(
+                                onPressed: _resetDeviceRole,
+                                icon: const Icon(
+                                  Icons.settings_backup_restore_rounded,
+                                  color: Color(0xFFD32F2F),
+                                ),
+                                label: const Text(
+                                  'Reconfigurar Rol',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFFD32F2F),
+                                  ),
+                                ),
                               ),
                             ],
-                          ),
-                        ),
-                      ),
-                      SizedBox(height: context.hp(4.0)),
-                      TextButton.icon(
-                        onPressed: _resetDeviceRole,
-                        icon: const Icon(
-                          Icons.settings_backup_restore_rounded,
-                          color: Color(0xFFD32F2F),
-                        ),
-                        label: const Text(
-                          'Reconfigurar Rol',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFFD32F2F),
-                          ),
-                        ),
-                      ),
-                    ],
-                  );
-                }
+                          );
+                        }
 
-                // ----------------------------------------------------
-                // CASO KIOSCO OPERATIVO (Flujo Normal Premium)
-                // ----------------------------------------------------
-                return Column(
-                  children: [
-                    // 1. CABECERA: Logos reales y barra integrada en medio
-                    GestureDetector(
-                      onTap: _handleLogoTap,
-                      onLongPress: _resetDeviceRole,
-                      behavior: HitTestBehavior.opaque,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          DynamicStoreLogo(
-                            height: logoHeight,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Container(
-                              height: logoHeight * 0.9,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF111111),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Text(
-                                'TURNERO — GESTOR DE TURNOS MULTIPLATAFORMA',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: context.isTabletOrTv
-                                      ? context.sp(1.1)
-                                      : context.sp(1.6),
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: 1.5,
-                                ),
+                        return Column(
+                          children: [
+                            GestureDetector(
+                              onTap: _handleLogoTap,
+                              onLongPress: _resetDeviceRole,
+                              behavior: HitTestBehavior.opaque,
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  DynamicStoreLogo(height: logoHeight),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Container(
+                                      height: logoHeight * 0.9,
+                                      alignment: Alignment.center,
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFF111111),
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: Text(
+                                        '${sysConfig.appTitle.toUpperCase()} — GESTOR DE TURNOS',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: context.isTabletOrTv
+                                              ? context.sp(1.1)
+                                              : context.sp(1.6),
+                                          fontWeight: FontWeight.w900,
+                                          letterSpacing: 1.5,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  _buildAssetLogo(
+                                    path: 'assets/logos/logo_klk.png',
+                                    height: logoHeight,
+                                  ),
+                                ],
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 12),
-                          _buildAssetLogo(
-                            path: 'assets/logos/logo_klk.png',
-                            height: logoHeight,
-                          ),
-                        ],
-                      ),
-                    ),
-                    SizedBox(height: context.hp(2.5)),
-
-                    // 2. Tarjeta Principal Blanca
-                    Card(
-                      color: AppColors.white,
-                      elevation: 6,
-                      shadowColor: Colors.black.withValues(alpha: 0.08),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(context.sp(2.5)),
-                      ),
-                      child: _selectedAreaId == null 
-                          ? _buildAreaSelection(areas, displayHeight, isLandscape)
-                          : _buildIdInput(displayHeight, isLandscape),
-                    ),
-                  ],
+                            SizedBox(height: context.hp(2.5)),
+                            Card(
+                              color: AppColors.white,
+                              elevation: 6,
+                              shadowColor: Colors.black.withValues(alpha: 0.08),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(context.sp(2.5)),
+                              ),
+                              child: _selectedAreaId == null
+                                  ? _buildAreaSelection(areas, displayHeight, isLandscape)
+                                  : _buildIdInput(displayHeight, isLandscape, sysConfig),
+                            ),
+                          ],
+                        );
+                      },
+                    );
+                  },
                 );
               },
             ),

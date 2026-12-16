@@ -45,15 +45,25 @@ class DynamicStoreLogo extends StatelessWidget {
                     ),
                   ),
                   errorWidget: (context, url, error) => Image.asset(
-                    'assets/logos/full_pollo.png',
+                    'assets/logos/logo_klk.png',
                     height: height,
                     fit: BoxFit.contain,
+                    errorBuilder: (c, e, s) => Icon(
+                      Icons.store_rounded,
+                      size: height * 0.7,
+                      color: const Color(0xFF24306E),
+                    ),
                   ),
                 )
               : Image.asset(
-                  'assets/logos/full_pollo.png',
+                  'assets/logos/logo_klk.png',
                   height: height,
                   fit: BoxFit.contain,
+                  errorBuilder: (c, e, s) => Icon(
+                    Icons.store_rounded,
+                    size: height * 0.7,
+                    color: const Color(0xFF24306E),
+                  ),
                 ),
         );
       },

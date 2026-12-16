@@ -1,22 +1,22 @@
 import 'dart:async';
 import 'dart:convert';
-import 'package:flutter/material.dart';
-import 'package:web_socket_channel/web_socket_channel.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:developer' as developer;
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:web_socket_channel/web_socket_channel.dart';
+import '../../theme/app_colors.dart';
+import '../models/system_config.dart';
 import 'queue_manager.dart';
 import 'vitrina_controller.dart';
-import 'dart:developer' as developer;
 
-/// Servicio singleton para manejar la conexión WebSocket con el servidor Node.js
+/// Servicio singleton para manejar la conexión WebSocket y URL HTTP con el servidor Node.js.
 class WebSocketService {
   static WebSocketService? _instance;
 
-  // Constantes para persistencia
   static const String _serverIpKey = 'websocket_server_ip';
   static const String _serverPortKey = 'websocket_server_port';
 
-  // Estado de la conexión
   WebSocketChannel? _channel;
   StreamSubscription? _subscription;
   bool _isConnected = false;
@@ -24,104 +24,87 @@ class WebSocketService {
   Timer? _reconnectTimer;
   Timer? _pingTimer;
 
-  // Notificadores para UI
-  final ValueNotifier<bool> connectionStatusNotifier = ValueNotifier<bool>(
-    false,
-  );
-  final ValueNotifier<String> connectionErrorNotifier = ValueNotifier<String>(
-    '',
-  );
+  final ValueNotifier<bool> connectionStatusNotifier = ValueNotifier<bool>(false);
+  final ValueNotifier<String> connectionErrorNotifier = ValueNotifier<String>('');
   final ValueNotifier<String> serverIpNotifier = ValueNotifier<String>('');
 
-  // Referencias a otros servicios
   QueueManager? _queueManager;
   SharedPreferences? _prefs;
-
-  // Bandera para evitar múltiples inicializaciones
   bool _isInitialized = false;
 
-  /// Constructor privado
   WebSocketService._internal();
 
-  /// Factory constructor para obtener la instancia singleton
   factory WebSocketService() {
     _instance ??= WebSocketService._internal();
     return _instance!;
   }
 
-  /// Método estático para obtener la instancia (alternativa al constructor)
   static WebSocketService get instance {
     _instance ??= WebSocketService._internal();
     return _instance!;
   }
 
-  /// Inicializa el servicio con referencias a otros servicios
   void initialize({
     required QueueManager queueManager,
     required SharedPreferences prefs,
   }) {
-    if (_isInitialized) {
-      developer.log('WebSocketService ya está inicializado');
-      return;
-    }
+    if (_isInitialized) return;
 
     _queueManager = queueManager;
     _prefs = prefs;
     _isInitialized = true;
 
     if (kIsWeb) {
-      // En la web: conectar automáticamente usando la URL actual
-      developer.log('WebSocketService: Modo web detectado');
-      // En la web: usar el host y puerto actual
       final currentUrl = Uri.base;
       final host = currentUrl.host.isEmpty ? 'localhost' : currentUrl.host;
-      final port = currentUrl.hasPort && currentUrl.port != 0 && currentUrl.port != 80 && currentUrl.port != 443 
-          ? currentUrl.port.toString() 
+      final port = currentUrl.hasPort &&
+              currentUrl.port != 0 &&
+              currentUrl.port != 80 &&
+              currentUrl.port != 443
+          ? currentUrl.port.toString()
           : '';
-      
+
       serverIpNotifier.value = port.isEmpty ? host : '$host:$port';
-      
-      // Conectar automáticamente en la web
-      Future.delayed(const Duration(seconds: 1), () {
+      Future.delayed(const Duration(milliseconds: 500), () {
         connect(host, port);
       });
     } else {
-      // En móvil: cargar configuración guardada
       final savedIp = _prefs?.getString(_serverIpKey);
-      final savedPort = _prefs?.getString(_serverPortKey) ?? '3005';
+      final savedPort = _prefs?.getString(_serverPortKey) ?? '8005';
 
       if (savedIp != null && savedIp.isNotEmpty) {
         serverIpNotifier.value = '$savedIp:$savedPort';
-        // Conectar automáticamente si hay IP guardada
-        Future.delayed(const Duration(seconds: 1), () {
+        Future.delayed(const Duration(milliseconds: 500), () {
           connect(savedIp, savedPort);
         });
       }
     }
   }
 
-  /// Obtiene la URL del servidor automáticamente basado en la plataforma
-  /// En la web: usa la URL actual del navegador
-  /// En móvil: usa la IP y puerto proporcionados
+  /// Construye la URL HTTP completa para endpoints REST en Web y APK.
+  String buildHttpUrl(String endpoint) {
+    final normalized = endpoint.startsWith('/') ? endpoint : '/$endpoint';
+    if (kIsWeb) {
+      return '${Uri.base.origin}$normalized';
+    }
+    final ipPort = serverIpNotifier.value;
+    if (ipPort.isNotEmpty) {
+      return 'http://$ipPort$normalized';
+    }
+    return 'http://localhost:8005$normalized';
+  }
+
   String _getServerUrl(String ip, String port) {
     if (kIsWeb) {
-      // En la web, usar la URL actual del navegador
       final currentUrl = Uri.base;
       final scheme = currentUrl.scheme == 'https' ? 'wss' : 'ws';
       final host = currentUrl.host.isEmpty ? 'localhost' : currentUrl.host;
       final portStr = port.isEmpty ? '' : ':$port';
-      final url = '$scheme://$host$portStr';
-      developer.log('WebSocket URL (web): $url');
-      return url;
-    } else {
-      // En móvil, usar la IP y puerto proporcionados
-      final url = 'ws://$ip:$port';
-      developer.log('WebSocket URL (móvil): $url');
-      return url;
+      return '$scheme://$host$portStr';
     }
+    return 'ws://$ip:$port';
   }
 
-  /// Conecta al servidor WebSocket
   Future<bool> connect(String ip, String port) async {
     if (_isConnecting) return false;
 
@@ -129,59 +112,44 @@ class WebSocketService {
     connectionErrorNotifier.value = '';
 
     try {
-      // Detener conexión anterior si existe
       disconnect();
 
-      // Construir URL del WebSocket (automática para web)
       final url = _getServerUrl(ip, port);
       developer.log('Conectando a WebSocket: $url');
 
-      // Crear canal WebSocket
       _channel = WebSocketChannel.connect(Uri.parse(url));
-
-      // ✅ CRÍTICO: Esperar a que la conexión se establezca físicamente antes de declarar el éxito.
-      // Si la IP es inaccesible o el Firewall bloquea el puerto, esto lanzará un error que atrapará el catch.
       await _channel!.ready;
 
-      // Configurar listeners
       _subscription = _channel!.stream.listen(
         _handleMessage,
         onError: _handleError,
         onDone: _handleDisconnect,
       );
 
-      // Guardar configuración
       await _prefs?.setString(_serverIpKey, ip);
       await _prefs?.setString(_serverPortKey, port);
-      serverIpNotifier.value = '$ip:$port';
+      serverIpNotifier.value = port.isEmpty ? ip : '$ip:$port';
 
-      // Configurar ping periódico
       _startPingTimer();
 
       _isConnected = true;
       _isConnecting = false;
       connectionStatusNotifier.value = true;
 
-      // Configurar la URL base del servidor para el VitrinaController
-      VitrinaController.instance.setServerBaseUrl('$ip:$port');
-      // Cargar datos iniciales de la vitrina
+      VitrinaController.instance.setServerBaseUrl(serverIpNotifier.value);
       VitrinaController.instance.fetchProductos();
       VitrinaController.instance.fetchLogo();
 
-      developer.log('Conexión WebSocket establecida con éxito');
       return true;
     } catch (error) {
       _isConnecting = false;
       connectionErrorNotifier.value = 'Error de conexión: $error';
       developer.log('Error conectando WebSocket: $error');
-
-      // Programar reconexión automática
       _scheduleReconnect();
       return false;
     }
   }
 
-  /// Desconecta del servidor WebSocket
   void disconnect() {
     _stopPingTimer();
     _stopReconnectTimer();
@@ -197,37 +165,27 @@ class WebSocketService {
     connectionStatusNotifier.value = false;
   }
 
-  /// Envía un mensaje al servidor (serializado como JSON string para Node.js)
   void sendMessage(Map<String, dynamic> message) {
     if (_channel != null && _isConnected) {
       try {
-        // ✅ CRÍTICO: Node.js espera un String JSON, no un objeto Dart
-        final jsonString = json.encode(message);
-        _channel!.sink.add(jsonString);
-        developer.log('Mensaje enviado: ${message["type"]}');
+        _channel!.sink.add(json.encode(message));
       } catch (error) {
         developer.log('Error enviando mensaje: $error');
         _handleDisconnect();
       }
-    } else {
-      developer.log(
-        '⚠️ No se pudo enviar "${message["type"]}": WebSocket no conectado',
-      );
     }
   }
 
-  /// Maneja mensajes entrantes del servidor
   void _handleMessage(dynamic message) {
     try {
-      final data = message;
-      final Map<String, dynamic> parsedData = data is String
-          ? _jsonDecode(data)
-          : Map<String, dynamic>.from(data);
+      final Map<String, dynamic> parsedData = message is String
+          ? _jsonDecode(message)
+          : Map<String, dynamic>.from(message);
 
       final type = parsedData['type'];
-      final messageData = parsedData['data'] ?? {};
-
-      developer.log('Mensaje WebSocket recibido: $type');
+      final Map<String, dynamic> messageData = parsedData['data'] is Map
+          ? Map<String, dynamic>.from(parsedData['data'])
+          : <String, dynamic>{};
 
       switch (type) {
         case 'FULL_STATE':
@@ -240,51 +198,118 @@ class WebSocketService {
           final areaId = messageData['areaId'];
           final currentTicket = messageData['currentTicket'];
           final lastTicket = messageData['lastTicket'];
-          
+
           if (areaId != null && _queueManager != null) {
             final newAreas = List<dynamic>.from(_queueManager!.areasNotifier.value);
             final index = newAreas.indexWhere((a) => a['id'] == areaId);
             if (index != -1) {
-              if (currentTicket != null) newAreas[index]['currentTicket'] = currentTicket;
-              if (lastTicket != null) newAreas[index]['lastTicket'] = lastTicket;
+              final updated = Map<String, dynamic>.from(newAreas[index]);
+              if (currentTicket != null) updated['currentTicket'] = currentTicket;
+              if (lastTicket != null) updated['lastTicket'] = lastTicket;
+              newAreas[index] = updated;
               _queueManager!.areasNotifier.value = newAreas;
             }
+          }
+          if (messageData['historialLlamados'] != null) {
+            _queueManager?.historialLlamadosNotifier.value =
+                List<dynamic>.from(messageData['historialLlamados']);
+          }
+          break;
+
+        case 'TICKET_RECALLED':
+          _queueManager?.lastRecallNotifier.value = {
+            ...messageData,
+            '_ts': DateTime.now().millisecondsSinceEpoch,
+          };
+          break;
+
+        case 'QUEUE_UPDATED':
+          if (messageData['colaClientes'] != null) {
+            _queueManager?.colaClientesNotifier.value =
+                List<dynamic>.from(messageData['colaClientes']);
+          }
+          break;
+
+        case 'STATS_UPDATED':
+          if (messageData['estadisticas'] is Map) {
+            _queueManager?.estadisticasNotifier.value =
+                Map<String, dynamic>.from(messageData['estadisticas']);
+          }
+          break;
+
+        case 'MOSTRADORES_UPDATED':
+          if (messageData['mostradores'] != null) {
+            _queueManager?.mostradoresNotifier.value =
+                List<dynamic>.from(messageData['mostradores']);
+          }
+          if (messageData['allMostradores'] != null) {
+            _queueManager?.allMostradoresNotifier.value =
+                List<dynamic>.from(messageData['allMostradores']);
+          }
+          break;
+
+        case 'PAUSA_UPDATED':
+          _queueManager?.pausadoNotifier.value =
+              messageData['pausado'] as bool? ?? false;
+          break;
+
+        case 'SYSTEM_CONFIG_UPDATED':
+          if (messageData['systemConfig'] is Map) {
+            _queueManager?.systemConfigNotifier.value = SystemConfig.fromJson(
+              Map<String, dynamic>.from(messageData['systemConfig']),
+            );
+          }
+          break;
+
+        case 'ERROR_OPERATION':
+          final msg = messageData['mensaje']?.toString();
+          if (msg != null && msg.isNotEmpty) {
+            _queueManager?.lastErrorNotifier.value = msg;
           }
           break;
 
         case 'KIOSK_STATUS_CHANGED':
           _queueManager?.isKioskEnabledNotifier.value =
-              messageData['kioskEnabled'];
+              messageData['kioskEnabled'] as bool? ?? true;
           break;
 
         case 'PROMO_IMAGES_UPDATED':
-          _queueManager?.promoImagesNotifier.value = List<String>.from(
-            messageData['promoImages'],
-          );
+          if (messageData['promoImages'] != null) {
+            _queueManager?.promoImagesNotifier.value =
+                List<String>.from(messageData['promoImages']);
+          }
           break;
 
         case 'PUBLICIDAD_SECCIONES_UPDATED':
-          _queueManager?.publicidadSeccionesNotifier.value = List<dynamic>.from(
-            messageData['publicidadSecciones'],
-          );
+          if (messageData['publicidadSecciones'] != null) {
+            _queueManager?.publicidadSeccionesNotifier.value =
+                List<dynamic>.from(messageData['publicidadSecciones']);
+          }
           break;
 
         case 'PUBLICIDAD_CONFIG_UPDATED':
-          _queueManager?.publicidadConfigNotifier.value = Map<String, dynamic>.from(
-            messageData['publicidadConfig'],
-          );
+          if (messageData['publicidadConfig'] != null) {
+            _queueManager?.publicidadConfigNotifier.value =
+                Map<String, dynamic>.from(messageData['publicidadConfig']);
+          }
           break;
 
         case 'QUEUE_RESET':
         case 'AREAS_UPDATED':
           if (messageData['areas'] != null) {
-            _queueManager?.areasNotifier.value = List<dynamic>.from(messageData['areas']);
+            _queueManager?.areasNotifier.value =
+                List<dynamic>.from(messageData['areas']);
           }
           break;
 
         case 'COLORS_UPDATED':
-          // Los colores se manejan a través del QueueManager
-          // AppColors se actualizará desde el QueueManager
+          if (messageData['colorsMap'] is Map) {
+            final map = Map<String, String>.from(
+              (messageData['colorsMap'] as Map)
+                  .map((k, v) => MapEntry(k.toString(), v.toString())),
+            );
+            AppColors.instance.updateFromMap(map);
+          }
           break;
 
         case 'PRODUCTOS_UPDATED':
@@ -306,15 +331,16 @@ class WebSocketService {
         case 'TICKET_ID_CARD_SET':
           final ticketNumber = messageData['ticketNumber'];
           final idCard = messageData['idCard'];
-          final currentMap = Map<int, String>.from(
-            _queueManager?.ticketIdCardsNotifier.value ?? {},
-          );
-          currentMap[ticketNumber] = idCard;
-          _queueManager?.ticketIdCardsNotifier.value = currentMap;
+          if (ticketNumber != null && idCard != null) {
+            final currentMap = Map<int, String>.from(
+              _queueManager?.ticketIdCardsNotifier.value ?? {},
+            );
+            currentMap[int.parse(ticketNumber.toString())] = idCard.toString();
+            _queueManager?.ticketIdCardsNotifier.value = currentMap;
+          }
           break;
 
         case 'PONG':
-          // Respuesta a ping, mantener conexión activa
           break;
       }
     } catch (error) {
@@ -322,50 +348,73 @@ class WebSocketService {
     }
   }
 
-  /// Maneja el estado completo recibido del servidor
   void _handleFullState(Map<String, dynamic> data) {
     if (_queueManager == null) return;
 
-    // Sincronizar estado local con el servidor
     if (data['areas'] != null) {
-      _queueManager?.areasNotifier.value = List<dynamic>.from(data['areas']);
+      _queueManager!.areasNotifier.value = List<dynamic>.from(data['areas']);
     }
-    
-    _queueManager?.isKioskEnabledNotifier.value = data['kioskEnabled'] ?? true;
-    _queueManager?.apiEnabledNotifier.value = data['apiEnabled'] ?? false;
-    _queueManager?.apiUrlNotifier.value = data['apiUrl'] ?? '';
+
+    if (data['mostradores'] != null) {
+      _queueManager!.mostradoresNotifier.value =
+          List<dynamic>.from(data['mostradores']);
+    }
+    if (data['allMostradores'] != null) {
+      _queueManager!.allMostradoresNotifier.value =
+          List<dynamic>.from(data['allMostradores']);
+    }
+    if (data['colaClientes'] != null) {
+      _queueManager!.colaClientesNotifier.value =
+          List<dynamic>.from(data['colaClientes']);
+    }
+    if (data['historialLlamados'] != null) {
+      _queueManager!.historialLlamadosNotifier.value =
+          List<dynamic>.from(data['historialLlamados']);
+    }
+    if (data['estadisticas'] is Map) {
+      _queueManager!.estadisticasNotifier.value =
+          Map<String, dynamic>.from(data['estadisticas']);
+    }
+    if (data['systemConfig'] is Map) {
+      _queueManager!.systemConfigNotifier.value = SystemConfig.fromJson(
+        Map<String, dynamic>.from(data['systemConfig']),
+      );
+    }
+
+    _queueManager!.isKioskEnabledNotifier.value = data['kioskEnabled'] ?? true;
+    _queueManager!.pausadoNotifier.value = data['pausado'] ?? false;
+    _queueManager!.apiEnabledNotifier.value = data['apiEnabled'] ?? false;
+    _queueManager!.apiUrlNotifier.value = data['apiUrl'] ?? '';
 
     if (data['promoImages'] != null) {
-      _queueManager?.promoImagesNotifier.value = List<String>.from(
-        data['promoImages'],
-      );
+      _queueManager!.promoImagesNotifier.value =
+          List<String>.from(data['promoImages']);
     }
 
     if (data['publicidadSecciones'] != null) {
-      _queueManager?.publicidadSeccionesNotifier.value = List<dynamic>.from(
-        data['publicidadSecciones'],
-      );
+      _queueManager!.publicidadSeccionesNotifier.value =
+          List<dynamic>.from(data['publicidadSecciones']);
     }
 
     if (data['publicidadConfig'] != null) {
-      _queueManager?.publicidadConfigNotifier.value = Map<String, dynamic>.from(
-        data['publicidadConfig'],
+      _queueManager!.publicidadConfigNotifier.value =
+          Map<String, dynamic>.from(data['publicidadConfig']);
+    }
+
+    if (data['colorsMap'] is Map) {
+      final map = Map<String, String>.from(
+        (data['colorsMap'] as Map)
+            .map((k, v) => MapEntry(k.toString(), v.toString())),
       );
+      AppColors.instance.updateFromMap(map);
     }
 
-    if (data['colorsMap'] != null) {
-      // Los colores se manejan a través del QueueManager
-      // AppColors se actualizará desde el QueueManager
-    }
-
-    // Sincronizar productos de la vitrina digital
     if (data['productos'] != null) {
       VitrinaController.instance.updateProductosFromWebSocket(
         List<dynamic>.from(data['productos']),
       );
     }
 
-    // Sincronizar logo de la tienda
     if (data['storeLogo'] != null) {
       VitrinaController.instance.updateLogoFromWebSocket(
         data['storeLogo'] as String,
@@ -373,96 +422,137 @@ class WebSocketService {
     }
 
     if (data['ticketIdCards'] != null) {
-      final Map<String, dynamic> idCardsMap = Map<String, dynamic>.from(
-        data['ticketIdCards'],
-      );
+      final Map<String, dynamic> idCardsMap =
+          Map<String, dynamic>.from(data['ticketIdCards']);
       final Map<int, String> convertedMap = {};
       idCardsMap.forEach((key, value) {
-        convertedMap[int.parse(key)] = value.toString();
+        final parsed = int.tryParse(key);
+        if (parsed != null) {
+          convertedMap[parsed] = value.toString();
+        }
       });
-      _queueManager?.ticketIdCardsNotifier.value = convertedMap;
+      _queueManager!.ticketIdCardsNotifier.value = convertedMap;
     }
   }
 
-  /// Maneja errores de conexión
   void _handleError(dynamic error) {
-    developer.log('Error en WebSocket: $error');
     connectionErrorNotifier.value = 'Error de conexión: $error';
     _handleDisconnect();
   }
 
-  /// Maneja desconexión
   void _handleDisconnect() {
-    developer.log('WebSocket desconectado');
     _isConnected = false;
     connectionStatusNotifier.value = false;
-
-    // Programar reconexión automática
     _scheduleReconnect();
   }
 
-  /// Programa reconexión automática
   void _scheduleReconnect() {
     _stopReconnectTimer();
-
     _reconnectTimer = Timer(const Duration(seconds: 3), () {
       final parts = serverIpNotifier.value.split(':');
-      // ✅ CORRECCIÓN: usar first/last de la lista, no extensión de String
       final currentIp = parts.isNotEmpty ? parts.first : null;
-      final currentPort = parts.length > 1 ? parts.last : (kIsWeb ? '' : '3005');
+      final currentPort = parts.length > 1 ? parts.last : (kIsWeb ? '' : '8005');
 
       if (currentIp != null && currentIp.isNotEmpty) {
-        developer.log('Intentando reconexión a $currentIp:$currentPort...');
         connect(currentIp, currentPort);
       }
     });
   }
 
-  /// Detiene el timer de reconexión
   void _stopReconnectTimer() {
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
   }
 
-  /// Inicia el timer de ping para mantener la conexión activa
   void _startPingTimer() {
     _stopPingTimer();
-
-    _pingTimer = Timer.periodic(const Duration(seconds: 30), (timer) {
+    _pingTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       if (_isConnected && _channel != null) {
         sendMessage({'type': 'PING'});
       }
     });
   }
 
-  /// Detiene el timer de ping
   void _stopPingTimer() {
     _pingTimer?.cancel();
     _pingTimer = null;
   }
 
-  /// Métodos de negocio para enviar eventos al servidor
+  // ==========================================
+  // Métodos de negocio WebSocket
+  // ==========================================
 
-  void issueNewTicket(String areaId) {
+  void issueNewTicket(
+    String areaId, {
+    String? cedula,
+    String? nombre,
+    bool rapido = false,
+  }) {
     sendMessage({
       'type': 'ISSUE_NEW_TICKET',
-      'data': {'areaId': areaId},
+      'data': {
+        'areaId': areaId,
+        if (cedula != null) 'cedula': cedula,
+        if (nombre != null) 'nombre': nombre,
+        'rapido': rapido,
+      },
     });
   }
 
-  void callNextTicket(String areaId) {
+  void callNextTicket(String areaId, {String? mostrador, String? ticketId}) {
     sendMessage({
       'type': 'CALL_NEXT_TICKET',
+      'data': {
+        'areaId': areaId,
+        if (mostrador != null) 'mostrador': mostrador,
+        if (ticketId != null) 'ticketId': ticketId,
+      },
+    });
+  }
+
+  void recallTicket(String areaId, {String? mostrador}) {
+    sendMessage({
+      'type': 'RECALL_TICKET',
+      'data': {
+        'areaId': areaId,
+        if (mostrador != null) 'mostrador': mostrador,
+      },
+    });
+  }
+
+  void finishTicket(String areaId, {String? mostrador}) {
+    sendMessage({
+      'type': 'FINISH_TICKET',
+      'data': {
+        'areaId': areaId,
+        if (mostrador != null) 'mostrador': mostrador,
+      },
+    });
+  }
+
+  void skipTicket(String areaId) {
+    sendMessage({
+      'type': 'SKIP_TICKET',
       'data': {'areaId': areaId},
     });
   }
 
-  void setCurrentTicket(String areaId, int newTicketNumber) {
+  void togglePausa([bool? pausado]) {
+    sendMessage({
+      'type': 'TOGGLE_PAUSA',
+      'data': {
+        if (pausado != null) 'pausado': pausado,
+      },
+    });
+  }
+
+  void setCurrentTicket(String areaId, int newTicketNumber, {String? mostrador}) {
     sendMessage({
       'type': 'SET_CURRENT_TICKET',
       'data': {
         'areaId': areaId,
-        'newTicketNumber': newTicketNumber
+        'newTicketNumber': newTicketNumber,
+        if (mostrador != null) 'mostrador': mostrador,
       },
     });
   }
@@ -470,10 +560,7 @@ class WebSocketService {
   void setKioskEnabled(String areaId, bool enabled) {
     sendMessage({
       'type': 'SET_KIOSK_ENABLED',
-      'data': {
-        'areaId': areaId,
-        'enabled': enabled
-      },
+      'data': {'areaId': areaId, 'enabled': enabled},
     });
   }
 
@@ -501,11 +588,7 @@ class WebSocketService {
   void updateApiConfig(String areaId, bool enabled, String url) {
     sendMessage({
       'type': 'UPDATE_API_CONFIG',
-      'data': {
-        'areaId': areaId,
-        'apiEnabled': enabled,
-        'apiUrl': url
-      },
+      'data': {'areaId': areaId, 'apiEnabled': enabled, 'apiUrl': url},
     });
   }
 
@@ -517,31 +600,62 @@ class WebSocketService {
   }
 
   void addArea(Map<String, dynamic> area) {
-    sendMessage({
-      'type': 'ADD_AREA',
-      'data': {'area': area},
-    });
+    sendMessage({'type': 'ADD_AREA', 'data': {'area': area}});
   }
 
   void updateArea(Map<String, dynamic> area) {
-    sendMessage({
-      'type': 'UPDATE_AREA',
-      'data': {'area': area},
-    });
+    sendMessage({'type': 'UPDATE_AREA', 'data': {'area': area}});
   }
 
   void deleteArea(String areaId) {
+    sendMessage({'type': 'DELETE_AREA', 'data': {'areaId': areaId}});
+  }
+
+  void addMostrador(String nombre, [String areaId = '']) {
     sendMessage({
-      'type': 'DELETE_AREA',
-      'data': {'areaId': areaId},
+      'type': 'ADD_MOSTRADOR',
+      'data': {'nombre': nombre, 'areaId': areaId},
     });
   }
 
-  void updateColors(Map<String, String> colorsMap) {
+  void updateMostrador(String id, String nombre, [String? areaId]) {
     sendMessage({
-      'type': 'UPDATE_COLORS',
-      'data': {'colorsMap': colorsMap},
+      'type': 'UPDATE_MOSTRADOR',
+      'data': {
+        'id': id,
+        'nombre': nombre,
+        if (areaId != null) 'areaId': areaId,
+      },
     });
+  }
+
+  void deleteMostrador(String id) {
+    sendMessage({'type': 'DELETE_MOSTRADOR', 'data': {'id': id}});
+  }
+
+  void updateSystemConfig(Map<String, dynamic> partialConfig, {String? adminPin}) {
+    sendMessage({
+      'type': 'UPDATE_SYSTEM_CONFIG',
+      'data': {
+        'systemConfig': partialConfig,
+        if (adminPin != null) 'adminPin': adminPin,
+      },
+    });
+  }
+
+  void resetSystemConfig({String? adminPin}) {
+    sendMessage({
+      'type': 'RESET_SYSTEM_CONFIG',
+      'data': {if (adminPin != null) 'adminPin': adminPin},
+    });
+  }
+
+  void requestStats() {
+    sendMessage({'type': 'GET_STATS'});
+  }
+
+  void updateColors(Map<String, String> colorsMap) {
+    sendMessage({'type': 'UPDATE_COLORS', 'data': {'colorsMap': colorsMap}});
   }
 
   void setTicketIdCard(String areaId, int ticketNumber, String idCard) {
@@ -550,22 +664,14 @@ class WebSocketService {
       'data': {
         'areaId': areaId,
         'ticketNumber': ticketNumber,
-        'idCard': idCard
+        'idCard': idCard,
       },
     });
   }
 
-  /// Verifica si hay una IP de servidor configurada
-  bool hasServerConfig() {
-    return serverIpNotifier.value.isNotEmpty;
-  }
+  bool hasServerConfig() => serverIpNotifier.value.isNotEmpty;
+  String getServerIp() => serverIpNotifier.value;
 
-  /// Obtiene la IP del servidor configurada
-  String getServerIp() {
-    return serverIpNotifier.value;
-  }
-
-  /// Limpia la configuración del servidor
   Future<void> clearServerConfig() async {
     await _prefs?.remove(_serverIpKey);
     await _prefs?.remove(_serverPortKey);
@@ -573,34 +679,21 @@ class WebSocketService {
     disconnect();
   }
 
-  /// Intenta reconectar si hay una IP configurada pero no hay conexión
   Future<bool> tryReconnect() async {
     final parts = serverIpNotifier.value.split(':');
     final currentIp = parts.isNotEmpty ? parts.first : null;
-    final currentPort = parts.length > 1 ? parts.last : (kIsWeb ? '' : '3005');
+    final currentPort = parts.length > 1 ? parts.last : (kIsWeb ? '' : '8005');
 
-    if (currentIp != null &&
-        currentIp.isNotEmpty &&
-        !_isConnected &&
-        !_isConnecting) {
-      developer.log(
-        'Intentando reconexión automática a $currentIp:$currentPort',
-      );
+    if (currentIp != null && currentIp.isNotEmpty && !_isConnected && !_isConnecting) {
       return await connect(currentIp, currentPort);
     }
     return false;
   }
 
-  /// Verifica el estado de conexión
   bool get isConnected => _isConnected;
-
-  /// Verifica si está conectando
   bool get isConnecting => _isConnecting;
-
-  /// Verifica si el servicio está inicializado
   bool get isInitialized => _isInitialized;
 }
 
-// Helper para JSON
 Map<String, dynamic> _jsonDecode(String source) =>
     Map<String, dynamic>.from(json.decode(source));

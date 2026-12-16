@@ -40,7 +40,7 @@ class _IpConfigurationScreenState extends State<IpConfigurationScreen> {
   @override
   void initState() {
     super.initState();
-    _portController.text = '3005';
+    _portController.text = '8005';
     _ipController.text = '192.168.1.';
     
     if (!_webSocketService.isInitialized) {
@@ -223,7 +223,7 @@ class _IpConfigurationScreenState extends State<IpConfigurationScreen> {
                             focusNode: _portFocusNode,
                             decoration: InputDecoration(
                               labelText: 'Puerto',
-                              hintText: 'Ej: 3005',
+                              hintText: 'Ej: 8005',
                               prefixIcon: Icon(Icons.numbers, color: AppColors.primary),
                               border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                               focusedBorder: OutlineInputBorder(

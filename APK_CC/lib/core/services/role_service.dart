@@ -1,28 +1,32 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Roles disponibles para el dispositivo en el sistema de turnos.
+/// Roles/Pantallas disponibles para el dispositivo en el sistema de turnos.
 enum DeviceRole {
   kiosk('kiosk'),
   led('led'),
   control('control'),
-  publicidad('publicidad');
+  publicidad('publicidad'),
+  tvStats('tv_stats'),
+  seguimientoDetallado('seguimiento_detallado'),
+  seguimientoPedidos('seguimiento_pedidos');
 
   final String value;
   const DeviceRole(this.value);
 
   /// Obtiene un [DeviceRole] a partir de su representación en String.
   static DeviceRole? fromString(String? val) {
-    if (val == null) return null;
-    return DeviceRole.values.firstWhere(
-      (element) => element.value == val,
-      orElse: () => DeviceRole.kiosk,
-    );
+    if (val == null || val.isEmpty) return null;
+    for (final role in DeviceRole.values) {
+      if (role.value == val) return role;
+    }
+    return null;
   }
 }
 
 /// Servicio para gestionar la persistencia y lectura del rol del dispositivo.
 class RoleService {
   static const String _roleKey = 'device_role_key';
+  static const String _mostradorKey = 'selected_mostrador_name';
   final SharedPreferences _prefs;
 
   RoleService(this._prefs);
@@ -48,6 +52,17 @@ class RoleService {
     return _prefs.containsKey(_roleKey);
   }
 
-  /// Getter para acceder a las preferencias compartidas
+  /// Obtiene el mostrador seleccionado localmente por este operador.
+  String? getSelectedMostrador() => _prefs.getString(_mostradorKey);
+
+  /// Guarda el mostrador seleccionado localmente.
+  Future<bool> saveSelectedMostrador(String? mostrador) async {
+    if (mostrador == null || mostrador.isEmpty) {
+      return await _prefs.remove(_mostradorKey);
+    }
+    return await _prefs.setString(_mostradorKey, mostrador);
+  }
+
+  /// Getter para acceder a las preferencias compartidas.
   SharedPreferences get prefs => _prefs;
 }

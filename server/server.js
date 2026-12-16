@@ -6,11 +6,16 @@ const path = require('path');
 const fs = require('fs');
 const multer = require('multer');
 
-// Configuración del servidor
-const PORT = 3005;
+const { envConfig } = require('./config/env');
+const dbService = require('./services/dbService');
+const queueService = require('./services/queueService');
+
+const PORT = envConfig.port;
 const app = express();
 const server = http.createServer(app);
 const wss = new WebSocket.Server({ server });
+
+const connectedClients = new Set();
 
 // Crear carpeta de uploads si no existe
 const UPLOADS_DIR = path.join(__dirname, 'uploads');
@@ -20,83 +25,78 @@ if (!fs.existsSync(UPLOADS_DIR)) {
 
 // Configuración de Multer para subida de archivos
 const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, UPLOADS_DIR);
-  },
+  destination: (req, file, cb) => cb(null, UPLOADS_DIR),
   filename: (req, file, cb) => {
-    // Genera un nombre único: timestamp-originalname
-    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    const uniqueSuffix = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
     const ext = path.extname(file.originalname);
     cb(null, uniqueSuffix + ext);
-  }
+  },
 });
 
 const upload = multer({
   storage,
-  limits: { fileSize: 150 * 1024 * 1024 }, // 150 MB máximo para soportar videos de 60s
+  limits: { fileSize: 150 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
-    // Aceptar si el mimetype es de imagen o video soportado
     const allowedExtensions = /\.(jpeg|jpg|png|gif|webp|mp4|webm)$/i;
-    const isImageOrVideoMime = file.mimetype && (file.mimetype.startsWith('image/') || file.mimetype.startsWith('video/'));
+    const isImageOrVideoMime =
+      file.mimetype &&
+      (file.mimetype.startsWith('image/') || file.mimetype.startsWith('video/'));
     const isAllowedExt = allowedExtensions.test(file.originalname);
-    
+
     if (isImageOrVideoMime || isAllowedExt) {
       cb(null, true);
     } else {
       cb(new Error(`Tipo de archivo no soportado: ${file.mimetype} (${file.originalname})`));
     }
-  }
+  },
 });
 
-// Middleware CORS — Permite que cualquier origen acceda a la API y archivos
-// Necesario para que imágenes y API funcionen correctamente en red local
+// Middleware CORS
 app.use((req, res, next) => {
-  res.header('Access-Control-Allow-Origin', '*');
+  res.header('Access-Control-Allow-Origin', envConfig.corsOrigin || '*');
   res.header('Access-Control-Allow-Methods', 'GET, PUT, POST, DELETE, OPTIONS');
-  res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Admin-Pin');
   if (req.method === 'OPTIONS') {
     return res.sendStatus(200);
   }
   next();
 });
 
-// Middleware para parsear JSON
 app.use(express.json());
 
-// Servir archivos estáticos (uploads e imágenes)
-// Se configuran headers explícitos para evitar problemas de cache/MIME type
-app.use('/uploads', express.static(UPLOADS_DIR, {
-  setHeaders: (res, filePath) => {
-    // Asegurar MIME types correctos para imágenes
-    const ext = path.extname(filePath).toLowerCase();
-    const mimeTypes = {
-      '.jpg': 'image/jpeg',
-      '.jpeg': 'image/jpeg',
-      '.png': 'image/png',
-      '.gif': 'image/gif',
-      '.webp': 'image/webp',
-      '.mp4': 'video/mp4',
-      '.webm': 'video/webm'
-    };
-    if (mimeTypes[ext]) {
-      res.setHeader('Content-Type', mimeTypes[ext]);
-    }
-    // Cache de 1 hora para imágenes
-    res.setHeader('Cache-Control', 'public, max-age=3600');
-  }
-}));
+// Servir archivos subidos
+app.use(
+  '/uploads',
+  express.static(UPLOADS_DIR, {
+    setHeaders: (res, filePath) => {
+      const ext = path.extname(filePath).toLowerCase();
+      const mimeTypes = {
+        '.jpg': 'image/jpeg',
+        '.jpeg': 'image/jpeg',
+        '.png': 'image/png',
+        '.gif': 'image/gif',
+        '.webp': 'image/webp',
+        '.mp4': 'video/mp4',
+        '.webm': 'video/webm',
+      };
+      if (mimeTypes[ext]) {
+        res.setHeader('Content-Type', mimeTypes[ext]);
+      }
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+    },
+  })
+);
 
-// Configurar ruta para archivos web de Flutter
-// Busca en múltiples ubicaciones para flexibilidad en producción
+// Detección de compilado web de Flutter
 const FLUTTER_WEB_CANDIDATES = [
-  path.join(__dirname, 'public'),                  // ./public/ (estructura de producción)
-  path.join(__dirname, 'web'),                     // ./web/
-  path.join(__dirname, 'build', 'web'),            // ./build/web/
-  path.join(__dirname, '../APK_CC/build/web'),     // ../APK_CC/build/web/ (estructura de desarrollo)
-  path.join(__dirname, '../build/web'),             // ../build/web/
+  path.join(__dirname, 'public'),
+  path.join(__dirname, 'web'),
+  path.join(__dirname, 'build', 'web'),
+  path.join(__dirname, '../APK_CC/build/web'),
+  path.join(__dirname, '../build/web'),
 ];
 
-let FLUTTER_WEB_PATH = null;
+let FLUTTER_WEB_PATH = path.join(__dirname, 'public');
 for (const candidate of FLUTTER_WEB_CANDIDATES) {
   if (fs.existsSync(path.join(candidate, 'index.html'))) {
     FLUTTER_WEB_PATH = candidate;
@@ -104,214 +104,16 @@ for (const candidate of FLUTTER_WEB_CANDIDATES) {
   }
 }
 
-// Verificar si se encontró la carpeta web de Flutter
-if (FLUTTER_WEB_PATH) {
-  console.log(`✅ Sirviendo archivos web de Flutter desde: ${FLUTTER_WEB_PATH}`);
-  
-  // Listar archivos para debug
-  try {
-    const files = fs.readdirSync(FLUTTER_WEB_PATH);
-    console.log(`Archivos encontrados (${files.length}):`, files.slice(0, 10).join(', '));
-    if (files.length > 10) console.log(`... y ${files.length - 10} más`);
-  } catch (err) {
-    console.log('Error leyendo archivos web:', err.message);
-  }
+if (fs.existsSync(path.join(FLUTTER_WEB_PATH, 'index.html'))) {
+  console.log(`✅ Sirviendo Flutter Web desde: ${FLUTTER_WEB_PATH}`);
 } else {
-  console.log('');
-  console.log('⚠️  ========================================');
-  console.log('⚠️  NO SE ENCONTRÓ LA APP WEB DE FLUTTER');
-  console.log('⚠️  ========================================');
-  console.log('');
-  console.log('Ubicaciones buscadas:');
-  FLUTTER_WEB_CANDIDATES.forEach(c => console.log(`  ❌ ${c}`));
-  console.log('');
-  console.log('SOLUCIÓN: Copia la carpeta "build/web" de Flutter dentro de');
-  console.log(`          la carpeta del servidor como "web/"`);
-  console.log(`          Ruta esperada: ${path.join(__dirname, 'web')}`);
-  console.log('');
-  // Asignar un path por defecto para que el código posterior no falle
-  FLUTTER_WEB_PATH = path.join(__dirname, 'web');
+  console.log('⚠️  No se encontró index.html de Flutter Web aún. Ejecuta "flutter build web".');
 }
 
-// Estado global de la tienda (en memoria, con persistencia en disco)
-const STATE_FILE = path.join(__dirname, 'store_state.json');
-
-// Estado por defecto (se usa si no existe archivo de persistencia)
-const DEFAULT_STATE = {
-  areas: [
-    { id: 'carniceria', nombre: 'Carnicería', currentTicket: 0, lastTicket: 0, kioskEnabled: true, apiEnabled: false, apiUrl: '', ledColorPrimary: '0xFFD32F2F', ledColorSecondary: '0xFFFFD600' }
-  ],
-  kioskEnabled: true,
-  promoImages: [
-    'https://cdn.pixabay.com/photo/2021/01/29/14/41/meat-5961273_1280.jpg',
-    'https://cdn.pixabay.com/photo/2014/11/05/15/57/salmon-518032_1280.jpg'
-  ],
-  apiEnabled: false,
-  apiUrl: '',
-  colorsMap: {
-    primaryColor: '24306E',
-    secondaryColor: '001756',
-    backgroundColor: 'EFF0F4',
-    surfaceColor: 'FFFFFF',
-    accentColor: '4880FF',
-    darkBackgroundColor: '010A23'
-  },
-  productos: [
-    {
-      id: 1,
-      areaId: 'carniceria',
-      tag: 'OFERTA',
-      nombre: 'Bistec de Primera',
-      descripcion: 'Corte premium seleccionado\nIdeal para parrilla',
-      precio: '$4.500',
-      imagenUrl: 'https://images.unsplash.com/photo-1690983325551-b922137727be?w=900&h=600&fit=crop&auto=format',
-      carrusel: 'A'
-    },
-    {
-      id: 2,
-      areaId: 'carniceria',
-      tag: 'PREMIUM',
-      nombre: 'Lomo Fino Premium',
-      descripcion: 'El mejor corte de la casa\nSuave y jugoso',
-      precio: '$8.200',
-      imagenUrl: 'https://images.unsplash.com/photo-1690983325551-b922137727be?w=900&h=600&fit=crop&auto=format',
-      carrusel: 'A'
-    },
-    {
-      id: 3,
-      areaId: 'carniceria',
-      tag: 'NUEVO',
-      nombre: 'Chuleta de Cerdo Ahumada',
-      descripcion: 'Ahumada artesanalmente\nSabor inigualable',
-      precio: '$3.800',
-      imagenUrl: 'https://images.unsplash.com/photo-1603048297172-c92544798d5a?w=900&h=600&fit=crop&auto=format',
-      carrusel: 'A'
-    },
-    {
-      id: 4,
-      areaId: 'carniceria',
-      tag: 'ESPECIAL',
-      nombre: 'Pechuga Rellena',
-      descripcion: 'Rellena con queso y jamón\nLista para hornear',
-      precio: '$5.500',
-      imagenUrl: 'https://images.unsplash.com/photo-1607623814075-e51df1bdc82f?w=900&h=1200&fit=crop&auto=format',
-      carrusel: 'B'
-    },
-    {
-      id: 5,
-      areaId: 'carniceria',
-      tag: 'BBQ',
-      nombre: 'Costillas BBQ',
-      descripcion: 'Marinadas 24 horas\ncon salsa artesanal',
-      precio: '$7.900',
-      imagenUrl: 'https://images.unsplash.com/photo-1690983330536-3b0089d07cf9?w=900&h=1200&fit=crop&auto=format',
-      carrusel: 'B'
-    },
-    {
-      id: 6,
-      areaId: 'carniceria',
-      tag: 'PROMO',
-      nombre: 'Filete de Cerdo',
-      descripcion: 'Corte fino premium\nsin grasa, listo para cocinar',
-      precio: '$9.100',
-      imagenUrl: 'https://images.unsplash.com/photo-1551028150-64b9f398f678?w=900&h=1200&fit=crop&auto=format',
-      carrusel: 'B'
-    }
-  ],
-  storeLogo: '',
-  ticketIdCards: {},
-  publicidadSecciones: [],
-  publicidadConfig: {
-    tiempoSegundos: 5,
-    transicionTipo: 'fade' // fade, slide, none
-  }
-};
-
-// Cargar estado desde disco o usar defaults
-function loadState() {
-  try {
-    if (fs.existsSync(STATE_FILE)) {
-      const data = fs.readFileSync(STATE_FILE, 'utf8');
-      const saved = JSON.parse(data);
-      console.log('Estado restaurado desde store_state.json');
-      return saved;
-    }
-  } catch (e) {
-    console.error('Error cargando estado persistido:', e.message);
-  }
-  console.log('Usando estado por defecto (primera ejecución)');
-  return JSON.parse(JSON.stringify(DEFAULT_STATE));
-}
-
-// Guardar estado a disco (se llama después de cada mutación importante)
-function saveState() {
-  try {
-    const toSave = {
-      areas: storeState.areas.map(a => ({ 
-        id: a.id, 
-        nombre: a.nombre, 
-        currentTicket: 0, 
-        lastTicket: 0,
-        kioskEnabled: a.kioskEnabled !== undefined ? a.kioskEnabled : true,
-        apiEnabled: a.apiEnabled !== undefined ? a.apiEnabled : false,
-        apiUrl: a.apiUrl !== undefined ? a.apiUrl : '',
-        ledColorPrimary: a.ledColorPrimary || '0xFFD32F2F',
-        ledColorSecondary: a.ledColorSecondary || '0xFFFFD600'
-      })),
-      productos: storeState.productos,
-      storeLogo: storeState.storeLogo,
-      colorsMap: storeState.colorsMap,
-      promoImages: storeState.promoImages,
-      publicidadSecciones: storeState.publicidadSecciones,
-      publicidadConfig: storeState.publicidadConfig,
-      // NI ticketIdCards (son temporales por jornada)
-    };
-    fs.writeFileSync(STATE_FILE, JSON.stringify(toSave, null, 2), 'utf8');
-  } catch (e) {
-    console.error('Error guardando estado:', e.message);
-  }
-}
-
-// Inicializar estado
-const loadedState = loadState();
-const loadedAreas = (loadedState.areas || DEFAULT_STATE.areas).map(a => ({
-  id: a.id,
-  nombre: a.nombre,
-  currentTicket: a.currentTicket || 0,
-  lastTicket: a.lastTicket || 0,
-  kioskEnabled: a.kioskEnabled !== undefined ? a.kioskEnabled : true,
-  apiEnabled: a.apiEnabled !== undefined ? a.apiEnabled : false,
-  apiUrl: a.apiUrl !== undefined ? a.apiUrl : '',
-  ledColorPrimary: a.ledColorPrimary || '0xFFD32F2F',
-  ledColorSecondary: a.ledColorSecondary || '0xFFFFD600'
-}));
-
-const loadedProductos = loadedState.productos || DEFAULT_STATE.productos;
-const firstAreaId = loadedAreas.length > 0 ? loadedAreas[0].id : 'carniceria';
-loadedProductos.forEach(p => {
-  if (!p.areaId) {
-    p.areaId = firstAreaId;
-  }
-});
-
-const storeState = {
-  areas: loadedAreas,
-  kioskEnabled: true,
-  promoImages: loadedState.promoImages || DEFAULT_STATE.promoImages,
-  colorsMap: loadedState.colorsMap || DEFAULT_STATE.colorsMap,
-  productos: loadedProductos,
-  publicidadSecciones: loadedState.publicidadSecciones || DEFAULT_STATE.publicidadSecciones,
-  publicidadConfig: loadedState.publicidadConfig || DEFAULT_STATE.publicidadConfig || { tiempoSegundos: 5, transicionTipo: 'fade' },
-  storeLogo: loadedState.storeLogo || '',
-  ticketIdCards: new Map(),
-  connectedClients: new Set()
-};
-
-// Función para obtener la IP local de la máquina
 function getLocalIP() {
   const interfaces = os.networkInterfaces();
-  for (const interfaceName in interfaces) {
-    for (const iface of interfaces[interfaceName]) {
+  for (const name of Object.keys(interfaces)) {
+    for (const iface of interfaces[name]) {
       if (iface.family === 'IPv4' && !iface.internal) {
         return iface.address;
       }
@@ -320,643 +122,818 @@ function getLocalIP() {
   return '127.0.0.1';
 }
 
-// Función para broadcast a todos los clientes conectados
-function broadcast(message) {
-  const messageStr = JSON.stringify(message);
-  storeState.connectedClients.forEach(client => {
-    if (client.readyState === WebSocket.OPEN) {
-      client.send(messageStr);
-    }
-  });
-}
-
-// Función para construir la URL base del servidor
 function getBaseUrl(req) {
   const host = req.headers.host || `${getLocalIP()}:${PORT}`;
   return `http://${host}`;
 }
 
-// Función para enviar el estado completo a un cliente específico
-function sendFullState(client) {
-  const ticketIdCardsObj = {};
-  storeState.ticketIdCards.forEach((value, key) => {
-    ticketIdCardsObj[key] = value;
-  });
-  
-  client.send(JSON.stringify({
-    type: 'FULL_STATE',
-    data: {
-      areas: storeState.areas,
-      kioskEnabled: storeState.kioskEnabled,
-      promoImages: storeState.promoImages,
-      colorsMap: storeState.colorsMap,
-      productos: storeState.productos,
-      publicidadSecciones: storeState.publicidadSecciones,
-      publicidadConfig: storeState.publicidadConfig,
-      storeLogo: storeState.storeLogo,
-      ticketIdCards: ticketIdCardsObj
+function broadcast(message) {
+  const payload = JSON.stringify(message);
+  connectedClients.forEach((client) => {
+    if (client.readyState === WebSocket.OPEN) {
+      client.send(payload);
     }
-  }));
+  });
+}
+
+function sendTo(ws, message) {
+  if (ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify(message));
+  }
+}
+
+function validateAdminPin(providedPin) {
+  const requiredPin = queueService.state.systemConfig?.adminPin || '';
+  if (!requiredPin) return true;
+  return String(providedPin || '') === String(requiredPin);
 }
 
 // ==========================================
-// API REST — Productos de la Vitrina Digital
+// API REST — Productos y Logo (Vitrina)
 // ==========================================
 
-// GET /api/productos — Obtener todos los productos
 app.get('/api/productos', (req, res) => {
-  res.json({
-    success: true,
-    data: storeState.productos
-  });
+  res.json({ success: true, data: queueService.state.productos });
 });
 
-// PUT /api/productos/update/:id — Actualizar un producto (con imagen opcional)
 app.put('/api/productos/update/:id', upload.single('imagen'), (req, res) => {
   try {
-    const id = parseInt(req.params.id);
-    const productoIndex = storeState.productos.findIndex(p => p.id === id);
-    
-    if (productoIndex === -1) {
+    const id = parseInt(req.params.id, 10);
+    const idx = queueService.state.productos.findIndex((p) => p.id === id);
+    if (idx === -1) {
       return res.status(404).json({ success: false, error: 'Producto no encontrado' });
     }
-    
-    // Actualizar campos de texto si se envían
+
     const { tag, nombre, descripcion, precio, areaId } = req.body;
-    if (tag !== undefined) storeState.productos[productoIndex].tag = tag;
-    if (nombre !== undefined) storeState.productos[productoIndex].nombre = nombre;
-    if (descripcion !== undefined) storeState.productos[productoIndex].descripcion = descripcion;
-    if (precio !== undefined) storeState.productos[productoIndex].precio = precio;
-    if (areaId !== undefined) storeState.productos[productoIndex].areaId = areaId;
-    
-    // Actualizar imagen si se subió una nueva
+    if (tag !== undefined) queueService.state.productos[idx].tag = tag;
+    if (nombre !== undefined) queueService.state.productos[idx].nombre = nombre;
+    if (descripcion !== undefined) queueService.state.productos[idx].descripcion = descripcion;
+    if (precio !== undefined) queueService.state.productos[idx].precio = precio;
+    if (areaId !== undefined) queueService.state.productos[idx].areaId = areaId;
+
     if (req.file) {
-      // Eliminar la imagen anterior si es local
-      const oldUrl = storeState.productos[productoIndex].imagenUrl;
+      const oldUrl = queueService.state.productos[idx].imagenUrl;
       if (oldUrl && oldUrl.includes('/uploads/')) {
-        const oldFilename = path.basename(oldUrl);
-        const oldPath = path.join(UPLOADS_DIR, oldFilename);
-        if (fs.existsSync(oldPath)) {
-          fs.unlinkSync(oldPath);
-        }
+        const oldPath = path.join(UPLOADS_DIR, path.basename(oldUrl));
+        if (fs.existsSync(oldPath)) fs.unlinkSync(oldPath);
       }
-      
-      storeState.productos[productoIndex].imagenUrl = `/uploads/${req.file.filename}`;
+      queueService.state.productos[idx].imagenUrl = `/uploads/${req.file.filename}`;
     }
-    
-    console.log(`Producto ${id} actualizado:`, storeState.productos[productoIndex].nombre);
-    
-    // Persistir cambios a disco
-    saveState();
-    
-    // Broadcast a todos los clientes WebSocket
+
+    queueService.saveState();
     broadcast({
       type: 'PRODUCTOS_UPDATED',
-      data: { productos: storeState.productos }
+      data: { productos: queueService.state.productos },
     });
-    
-    res.json({
-      success: true,
-      data: storeState.productos[productoIndex]
-    });
+
+    res.json({ success: true, data: queueService.state.productos[idx] });
   } catch (error) {
     console.error('Error actualizando producto:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 });
 
-// ==========================================
-// API REST — Logo de la Tienda
-// ==========================================
-
-// GET /api/logo — Obtener el logo actual
 app.get('/api/logo', (req, res) => {
-  res.json({
-    success: true,
-    data: { logoUrl: storeState.storeLogo }
-  });
+  res.json({ success: true, data: { logoUrl: queueService.state.storeLogo } });
 });
 
-// POST /api/logo/update — Subir nuevo logo
 app.post('/api/logo/update', upload.single('logo'), (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({ success: false, error: 'No se envió ninguna imagen' });
     }
-    
-    // Eliminar logo anterior si es local
-    if (storeState.storeLogo && storeState.storeLogo.includes('/uploads/')) {
-      const oldFilename = path.basename(storeState.storeLogo);
-      const oldPath = path.join(UPLOADS_DIR, oldFilename);
-      if (fs.existsSync(oldPath)) {
-        fs.unlinkSync(oldPath);
-      }
+
+    const oldLogo = queueService.state.storeLogo;
+    if (oldLogo && oldLogo.includes('/uploads/')) {
+      const oldPath = path.join(UPLOADS_DIR, path.basename(oldLogo));
+      if (fs.existsSync(oldPath)) fs.unlinkSync(oldPath);
     }
-    
-    storeState.storeLogo = `/uploads/${req.file.filename}`;
-    
-    console.log('Logo actualizado:', storeState.storeLogo);
-    
-    // Persistir cambios a disco
-    saveState();
-    
-    // Broadcast a todos los clientes
+
+    queueService.state.storeLogo = `/uploads/${req.file.filename}`;
+    queueService.saveState();
+
     broadcast({
       type: 'LOGO_UPDATED',
-      data: { logoUrl: storeState.storeLogo }
+      data: { logoUrl: queueService.state.storeLogo },
     });
-    
-    res.json({
-      success: true,
-      data: { logoUrl: storeState.storeLogo }
-    });
+
+    res.json({ success: true, data: { logoUrl: queueService.state.storeLogo } });
   } catch (error) {
     console.error('Error actualizando logo:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 });
 
-// ==========================================
-// API REST — Publicidad
-// ==========================================
-
-// POST /api/publicidad/upload — Subir imagen para sección de publicidad
 app.post('/api/publicidad/upload', upload.single('imagen'), (req, res) => {
   try {
     if (!req.file) {
-      return res.status(400).json({ success: false, error: 'No se envió ninguna imagen' });
+      return res.status(400).json({ success: false, error: 'No se envió ninguna imagen o video' });
     }
     const imageUrl = `/uploads/${req.file.filename}`;
-    console.log('Imagen de publicidad subida:', imageUrl);
-    res.json({
-      success: true,
-      data: { imageUrl }
-    });
+    res.json({ success: true, data: { imageUrl } });
   } catch (error) {
-    console.error('Error subiendo imagen de publicidad:', error);
+    console.error('Error subiendo archivo de publicidad:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 });
 
 // ==========================================
-// Endpoint de estado
+// API REST — Configuración, Métricas y SQL
 // ==========================================
+
+app.get('/api/config', (req, res) => {
+  const safeConfig = { ...queueService.state.systemConfig };
+  const hasPin = Boolean(safeConfig.adminPin);
+  delete safeConfig.adminPin;
+  res.json({
+    success: true,
+    data: {
+      systemConfig: safeConfig,
+      hasAdminPin: hasPin,
+      colorsMap: queueService.state.colorsMap,
+      dbEnabled: envConfig.db.enabled,
+    },
+  });
+});
+
+app.put('/api/config', (req, res) => {
+  const pin = req.headers['x-admin-pin'] || req.body?.adminPin;
+  if (!validateAdminPin(pin)) {
+    return res.status(403).json({ success: false, error: 'PIN de administrador incorrecto' });
+  }
+
+  const updated = queueService.updateSystemConfig(req.body?.systemConfig || req.body || {});
+  broadcast({ type: 'SYSTEM_CONFIG_UPDATED', data: { systemConfig: updated } });
+  res.json({ success: true, data: updated });
+});
+
+app.post('/api/config/reset', (req, res) => {
+  const pin = req.headers['x-admin-pin'] || req.body?.adminPin;
+  if (!validateAdminPin(pin)) {
+    return res.status(403).json({ success: false, error: 'PIN de administrador incorrecto' });
+  }
+
+  const reset = queueService.resetSystemConfigToEnv();
+  broadcast({ type: 'SYSTEM_CONFIG_UPDATED', data: { systemConfig: reset } });
+  res.json({ success: true, data: reset });
+});
+
+app.post('/api/config/verify-pin', (req, res) => {
+  const valid = validateAdminPin(req.body?.pin);
+  res.json({ success: valid, valid });
+});
+
+app.get('/api/estadisticas', (req, res) => {
+  res.json({ success: true, data: queueService.getEstadisticas() });
+});
+
+app.get('/api/mostradores', (req, res) => {
+  res.json({
+    success: true,
+    mostradores: queueService.state.mostradores.filter((m) => m.activo),
+  });
+});
+
+app.get('/api/clientes/buscar/:cedula', async (req, res) => {
+  const { cedula } = req.params;
+  try {
+    if (envConfig.db.enabled) {
+      const cliente = await dbService.buscarClientePorCedula(cedula);
+      if (cliente && cliente.NomCliente) {
+        return res.json({
+          success: true,
+          found: true,
+          source: 'sql',
+          data: {
+            cedula: cliente.RifCliente || cedula,
+            nombre: cliente.NomCliente.toUpperCase(),
+          },
+        });
+      }
+    }
+    res.json({ success: true, found: false, source: envConfig.db.enabled ? 'sql' : 'local', data: null });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.get('/api/seguimiento/detallado', async (req, res) => {
+  const fecha = req.query.fecha || null;
+  try {
+    if (envConfig.db.enabled) {
+      const rows = await dbService.obtenerSeguimientoDetallado(fecha);
+      return res.json({ success: true, source: 'sql', data: rows || [] });
+    }
+    return res.json({ success: true, ...queueService.getLocalSeguimientoDetallado() });
+  } catch (err) {
+    console.error('[API] /api/seguimiento/detallado error:', err.message);
+    res.status(500).json({
+      success: false,
+      error: err.message,
+      fallback: queueService.getLocalSeguimientoDetallado(),
+    });
+  }
+});
+
+app.get('/api/seguimiento/pedidos', async (req, res) => {
+  const fecha = req.query.fecha || null;
+  try {
+    if (envConfig.db.enabled) {
+      const rows = await dbService.obtenerSeguimientoPorPedido(fecha);
+      return res.json({ success: true, source: 'sql', data: rows || [] });
+    }
+    return res.json({ success: true, ...queueService.getLocalSeguimientoPedidos() });
+  } catch (err) {
+    console.error('[API] /api/seguimiento/pedidos error:', err.message);
+    res.status(500).json({
+      success: false,
+      error: err.message,
+      fallback: queueService.getLocalSeguimientoPedidos(),
+    });
+  }
+});
 
 app.get('/status', (req, res) => {
   res.json({
     status: 'online',
-    connectedClients: storeState.connectedClients.size,
+    appTitle: queueService.state.systemConfig?.appTitle || 'TurneroKLK',
+    connectedClients: connectedClients.size,
+    dbEnabled: envConfig.db.enabled,
     storeState: {
-      areas: storeState.areas,
-      kioskEnabled: storeState.kioskEnabled,
-      productosCount: storeState.productos.length,
-      hasLogo: !!storeState.storeLogo
-    }
+      areas: queueService.state.areas,
+      mostradoresActivos: queueService.state.mostradores.filter((m) => m.activo).length,
+      colaLength: queueService.state.colaClientes.length,
+      pausado: queueService.state.pausado,
+      productosCount: queueService.state.productos.length,
+      hasLogo: Boolean(queueService.state.storeLogo),
+    },
   });
 });
 
-// ==========================================
-// Endpoint de diagnóstico — para depurar problemas de imágenes
-// Acceder desde el navegador: http://IP:3005/api/diagnostico
-// ==========================================
-
-app.get('/api/diagnostico', (req, res) => {
+app.get('/api/diagnostico', async (req, res) => {
   const baseUrl = getBaseUrl(req);
-  
-  // 1. Verificar carpeta uploads
+  const dbStatus = await dbService.testConnection();
   const uploadsExists = fs.existsSync(UPLOADS_DIR);
-  let uploadsFiles = [];
-  if (uploadsExists) {
-    try {
-      uploadsFiles = fs.readdirSync(UPLOADS_DIR).map(f => ({
-        nombre: f,
-        tamaño: fs.statSync(path.join(UPLOADS_DIR, f)).size,
-        urlAcceso: `${baseUrl}/uploads/${f}`
-      }));
-    } catch (e) {
-      uploadsFiles = [{ error: e.message }];
-    }
-  }
-  
-  // 2. Verificar cada imagen de producto
-  const productosCheck = storeState.productos.map(p => {
-    const esLocal = p.imagenUrl && p.imagenUrl.startsWith('/uploads/');
-    const esExterna = p.imagenUrl && (p.imagenUrl.startsWith('http://') || p.imagenUrl.startsWith('https://'));
-    let archivoExiste = null;
-    
-    if (esLocal) {
-      const filename = path.basename(p.imagenUrl);
-      archivoExiste = fs.existsSync(path.join(UPLOADS_DIR, filename));
-    }
-    
-    return {
-      id: p.id,
-      nombre: p.nombre,
-      imagenUrl: p.imagenUrl,
-      tipoUrl: esLocal ? 'LOCAL (/uploads/)' : esExterna ? 'EXTERNA (http/https)' : 'DESCONOCIDA',
-      archivoExisteEnDisco: archivoExiste,
-      urlCompleta: esLocal ? `${baseUrl}${p.imagenUrl}` : p.imagenUrl
-    };
-  });
-  
-  // 3. Verificar logo
-  const logoCheck = {
-    logoUrl: storeState.storeLogo,
-    esLocal: storeState.storeLogo && storeState.storeLogo.startsWith('/uploads/'),
-    archivoExiste: null,
-    urlCompleta: null
-  };
-  if (logoCheck.esLocal) {
-    const filename = path.basename(storeState.storeLogo);
-    logoCheck.archivoExiste = fs.existsSync(path.join(UPLOADS_DIR, filename));
-    logoCheck.urlCompleta = `${baseUrl}${storeState.storeLogo}`;
-  }
-  
-  // 4. Verificar Flutter web build
-  const flutterWebExists = fs.existsSync(FLUTTER_WEB_PATH);
-  const flutterIndexExists = flutterWebExists && fs.existsSync(path.join(FLUTTER_WEB_PATH, 'index.html'));
-  
+  const flutterIndexExists = fs.existsSync(path.join(FLUTTER_WEB_PATH, 'index.html'));
+
   res.json({
-    diagnostico: '🔍 Diagnóstico del servidor',
+    diagnostico: 'TurneroKLK - Diagnóstico del servidor',
     baseUrlDetectada: baseUrl,
     timestamp: new Date().toISOString(),
-    
     servidor: {
       puerto: PORT,
       ipLocal: getLocalIP(),
       uploadsDir: UPLOADS_DIR,
-      flutterWebDir: FLUTTER_WEB_PATH
+      uploadsExists,
+      flutterWebDir: FLUTTER_WEB_PATH,
+      flutterIndexExiste: flutterIndexExists,
     },
-    
-    carpetaUploads: {
-      existe: uploadsExists,
-      cantidadArchivos: uploadsFiles.length,
-      archivos: uploadsFiles
-    },
-    
-    productos: productosCheck,
-    
-    logo: logoCheck,
-    
-    flutterWeb: {
-      carpetaExiste: flutterWebExists,
-      indexHtmlExiste: flutterIndexExists,
-      rutaActual: FLUTTER_WEB_PATH,
-      rutasBuscadas: FLUTTER_WEB_CANDIDATES.map(c => ({
-        ruta: c,
-        existe: fs.existsSync(path.join(c, 'index.html'))
-      })),
-      solucion: !flutterIndexExists 
-        ? `Copia el contenido de "build/web" a: ${path.join(__dirname, 'web')}` 
-        : 'OK - Flutter web encontrado'
-    },
-    
-    instrucciones: [
-      'Si archivoExisteEnDisco es false: el archivo de imagen no está en la carpeta uploads/',
-      'Si tipoUrl es EXTERNA: la imagen se carga desde internet (Unsplash, etc.)',
-      'Copia las URLs de "urlCompleta" y pégalas directamente en el navegador para probar',
-      'Si flutterWeb.indexHtmlExiste es false: copia la carpeta build/web dentro de la carpeta del servidor como "web/"'
-    ]
+    database: dbStatus,
+    systemConfig: queueService.state.systemConfig,
+    estadisticas: queueService.getEstadisticas(),
   });
 });
 
-// ==========================================
-// Middleware de manejo de errores (debe ir DESPUÉS de las rutas)
-// ==========================================
-
+// Middleware de errores
 app.use((err, req, res, next) => {
   if (err instanceof multer.MulterError) {
-    console.error('Error de Multer:', err.message);
     return res.status(400).json({ success: false, error: `Error de subida: ${err.message}` });
   }
   if (err) {
-    console.error('Error en middleware:', err.message);
     return res.status(400).json({ success: false, error: err.message });
   }
   next();
 });
 
-// ==========================================
-// SPA (Single Page Application) Routing
-// Para Flutter Web: cualquier ruta no manejada debe devolver index.html
-// ==========================================
-
+// SPA Routing para Flutter Web
 app.get('*', (req, res, next) => {
-  // Si es una ruta de API, continuar con el siguiente middleware
-  if (req.path.startsWith('/api/') || 
-      req.path.startsWith('/uploads/') || 
-      req.path.startsWith('/status')) {
+  if (
+    req.path.startsWith('/api/') ||
+    req.path.startsWith('/uploads/') ||
+    req.path.startsWith('/status')
+  ) {
     return next();
   }
-  
-  // Verificar si el archivo solicitado existe en la carpeta web de Flutter
+
   if (fs.existsSync(FLUTTER_WEB_PATH)) {
     const requestedPath = path.join(FLUTTER_WEB_PATH, req.path);
-    
-    // Si el archivo existe, servirlo
     if (fs.existsSync(requestedPath) && fs.statSync(requestedPath).isFile()) {
       return res.sendFile(requestedPath);
     }
-    
-    // Si no existe el archivo, servir index.html para SPA routing
     const indexPath = path.join(FLUTTER_WEB_PATH, 'index.html');
     if (fs.existsSync(indexPath)) {
       return res.sendFile(indexPath);
     }
   }
-  
-  // Si no hay archivo web, devolver 404
-  res.status(404).send('Página no encontrada. Ejecuta "flutter build web" primero.');
+
+  res.status(404).send('Compila Flutter Web primero ("flutter build web") y colócalo en server/public/.');
 });
 
 // ==========================================
-// WebSocket — Manejo de conexiones
+// WebSocket — Manejo en tiempo real
 // ==========================================
 
 wss.on('connection', (ws) => {
-  console.log('Nuevo cliente conectado');
-  storeState.connectedClients.add(ws);
-  
-  // Enviar estado completo al nuevo cliente
-  sendFullState(ws);
-  
-  // Manejo de mensajes del cliente
-  ws.on('message', (message) => {
+  connectedClients.add(ws);
+  console.log(`Cliente WS conectado (total: ${connectedClients.size})`);
+
+  sendTo(ws, {
+    type: 'FULL_STATE',
+    data: queueService.getFullStatePayload(),
+  });
+
+  ws.on('message', async (rawMessage) => {
     try {
-      const data = JSON.parse(message.toString());
-      console.log('Mensaje recibido:', data.type);
-      
+      const data = JSON.parse(rawMessage.toString());
+      const payload = data.data || {};
+
       switch (data.type) {
         case 'ISSUE_NEW_TICKET': {
-          const areaId = data.data?.areaId || 'carniceria';
-          const area = storeState.areas.find(a => a.id === areaId);
-          if (area) {
-            area.lastTicket += 1;
-            if (area.lastTicket > 99) area.lastTicket = 1;
+          try {
+            const areaId = payload.areaId || (queueService.state.areas[0]?.id ?? 'general');
+            const { area, itemCola } = queueService.issueNewTicket({
+              areaId,
+              cedula: payload.cedula || null,
+              nombre: payload.nombre || null,
+              rapido: Boolean(payload.rapido),
+            });
+
             broadcast({
               type: 'TICKET_ISSUED',
-              data: { areaId: area.id, lastTicket: area.lastTicket }
+              data: {
+                areaId: area.id,
+                lastTicket: area.lastTicket,
+                ticket: itemCola,
+              },
             });
+            broadcast({
+              type: 'QUEUE_UPDATED',
+              data: { colaClientes: queueService.state.colaClientes },
+            });
+            broadcast({
+              type: 'STATS_UPDATED',
+              data: { estadisticas: queueService.getEstadisticas() },
+            });
+
+            // Enriquecer nombre desde SQL Server en segundo plano si se envió cédula sin nombre
+            if (payload.cedula && !payload.nombre && envConfig.db.enabled) {
+              dbService
+                .buscarClientePorCedula(payload.cedula)
+                .then((dbCli) => {
+                  if (dbCli && dbCli.NomCliente) {
+                    const upperName = dbCli.NomCliente.toUpperCase();
+                    itemCola.nombre = upperName;
+                    const displayCard = `${payload.cedula} - ${upperName}`;
+                    queueService.ticketIdCards.set(itemCola.numero, displayCard);
+                    queueService.saveState();
+
+                    broadcast({
+                      type: 'TICKET_ID_CARD_SET',
+                      data: { ticketNumber: itemCola.numero, idCard: displayCard },
+                    });
+                    broadcast({
+                      type: 'QUEUE_UPDATED',
+                      data: { colaClientes: queueService.state.colaClientes },
+                    });
+                  }
+                })
+                .catch(() => {});
+            }
+          } catch (err) {
+            sendTo(ws, { type: 'ERROR_OPERATION', data: { mensaje: err.message } });
           }
           break;
         }
-          
+
         case 'CALL_NEXT_TICKET': {
-          const areaId = data.data?.areaId || 'carniceria';
-          const area = storeState.areas.find(a => a.id === areaId);
-          if (area && area.currentTicket !== area.lastTicket) {
-            area.currentTicket += 1;
-            if (area.currentTicket > 99) area.currentTicket = 1;
+          try {
+            const areaId = payload.areaId || (queueService.state.areas[0]?.id ?? 'general');
+            const { area, turno } = queueService.callNextTicket({
+              areaId,
+              mostrador: payload.mostrador || null,
+              ticketId: payload.ticketId || null,
+            });
+
             broadcast({
               type: 'TICKET_CALLED',
-              data: { areaId: area.id, currentTicket: area.currentTicket }
+              data: {
+                areaId: area.id,
+                currentTicket: area.currentTicket,
+                turno,
+                historialLlamados: queueService.state.historialLlamados.slice(0, 10),
+              },
+            });
+            broadcast({
+              type: 'QUEUE_UPDATED',
+              data: { colaClientes: queueService.state.colaClientes },
+            });
+            broadcast({
+              type: 'STATS_UPDATED',
+              data: { estadisticas: queueService.getEstadisticas() },
+            });
+          } catch (err) {
+            sendTo(ws, { type: 'ERROR_OPERATION', data: { mensaje: err.message } });
+          }
+          break;
+        }
+
+        case 'RECALL_TICKET': {
+          const areaId = payload.areaId || (queueService.state.areas[0]?.id ?? 'general');
+          const area = queueService.state.areas.find((a) => a.id === areaId);
+          const turno = queueService.turnoActualPorArea.get(areaId);
+          if (area && area.currentTicket > 0) {
+            broadcast({
+              type: 'TICKET_RECALLED',
+              data: {
+                areaId: area.id,
+                currentTicket: area.currentTicket,
+                mostrador: payload.mostrador || turno?.mostrador || null,
+                turno: turno || null,
+              },
             });
           }
           break;
         }
-          
+
+        case 'FINISH_TICKET': {
+          const areaId = payload.areaId || (queueService.state.areas[0]?.id ?? 'general');
+          const resFinish = queueService.finishTicket({
+            areaId,
+            mostrador: payload.mostrador || null,
+          });
+          broadcast({ type: 'TICKET_FINISHED', data: resFinish });
+          broadcast({
+            type: 'STATS_UPDATED',
+            data: { estadisticas: queueService.getEstadisticas() },
+          });
+          break;
+        }
+
+        case 'SKIP_TICKET': {
+          try {
+            const areaId = payload.areaId || (queueService.state.areas[0]?.id ?? 'general');
+            const skipped = queueService.skipTicket({ areaId });
+            broadcast({ type: 'TICKET_SKIPPED', data: { turno: skipped } });
+            broadcast({
+              type: 'QUEUE_UPDATED',
+              data: { colaClientes: queueService.state.colaClientes },
+            });
+            broadcast({
+              type: 'STATS_UPDATED',
+              data: { estadisticas: queueService.getEstadisticas() },
+            });
+          } catch (err) {
+            sendTo(ws, { type: 'ERROR_OPERATION', data: { mensaje: err.message } });
+          }
+          break;
+        }
+
         case 'SET_CURRENT_TICKET': {
-          const areaId = data.data?.areaId || 'carniceria';
-          const area = storeState.areas.find(a => a.id === areaId);
-          if (area) {
-            let targetTicket = data.data.newTicketNumber;
-            if (targetTicket > 99) targetTicket = 1;
-            area.currentTicket = targetTicket;
-            
-            if (area.currentTicket > area.lastTicket && area.lastTicket !== 0) {
-              area.lastTicket = area.currentTicket;
-            }
-            
+          try {
+            const areaId = payload.areaId || (queueService.state.areas[0]?.id ?? 'general');
+            const { area, turno } = queueService.setCurrentTicket({
+              areaId,
+              newTicketNumber: payload.newTicketNumber,
+              mostrador: payload.mostrador || null,
+            });
             broadcast({
               type: 'TICKET_UPDATED',
-              data: { 
+              data: {
                 areaId: area.id,
                 currentTicket: area.currentTicket,
-                lastTicket: area.lastTicket 
-              }
+                lastTicket: area.lastTicket,
+                turno,
+              },
             });
+            broadcast({
+              type: 'STATS_UPDATED',
+              data: { estadisticas: queueService.getEstadisticas() },
+            });
+          } catch (err) {
+            sendTo(ws, { type: 'ERROR_OPERATION', data: { mensaje: err.message } });
           }
           break;
         }
 
         case 'RESET_QUEUE': {
-          const areaId = data.data?.areaId;
-          if (areaId) {
-            const area = storeState.areas.find(a => a.id === areaId);
-            if (area) {
-              area.currentTicket = 0;
-              area.lastTicket = 0;
-            }
-          } else {
-            // Reiniciar todas si no se especifica
-            storeState.areas.forEach(a => {
-              a.currentTicket = 0;
-              a.lastTicket = 0;
-            });
-          }
+          const areas = queueService.resetQueue(payload.areaId || null);
+          broadcast({ type: 'QUEUE_RESET', data: { areas } });
           broadcast({
-            type: 'QUEUE_RESET',
-            data: { areas: storeState.areas }
+            type: 'QUEUE_UPDATED',
+            data: { colaClientes: queueService.state.colaClientes },
+          });
+          broadcast({
+            type: 'STATS_UPDATED',
+            data: { estadisticas: queueService.getEstadisticas() },
+          });
+          break;
+        }
+
+        case 'TOGGLE_PAUSA': {
+          const pausado = queueService.togglePausa(
+            payload.pausado !== undefined ? payload.pausado : null
+          );
+          broadcast({ type: 'PAUSA_UPDATED', data: { pausado } });
+          broadcast({
+            type: 'STATS_UPDATED',
+            data: { estadisticas: queueService.getEstadisticas() },
           });
           break;
         }
 
         case 'ADD_AREA': {
-          const newArea = data.data?.area;
-          if (newArea && !storeState.areas.some(a => a.id === newArea.id)) {
+          const newArea = payload.area;
+          if (newArea && !queueService.state.areas.some((a) => a.id === newArea.id)) {
             newArea.currentTicket = 0;
             newArea.lastTicket = 0;
             newArea.kioskEnabled = newArea.kioskEnabled !== undefined ? newArea.kioskEnabled : true;
             newArea.apiEnabled = newArea.apiEnabled !== undefined ? newArea.apiEnabled : false;
             newArea.apiUrl = newArea.apiUrl !== undefined ? newArea.apiUrl : '';
-            storeState.areas.push(newArea);
-            
-            // Generar automáticamente los 6 productos de vitrina para esta nueva área
-            const baseId = storeState.productos.length > 0 ? Math.max(...storeState.productos.map(p => p.id)) + 1 : 1;
+            newArea.ledColorPrimary = newArea.ledColorPrimary || '0xFFD32F2F';
+            newArea.ledColorSecondary = newArea.ledColorSecondary || '0xFFFFD600';
+            queueService.state.areas.push(newArea);
+
+            const baseId =
+              queueService.state.productos.length > 0
+                ? Math.max(...queueService.state.productos.map((p) => p.id)) + 1
+                : 1;
             const carruseles = ['A', 'A', 'A', 'B', 'B', 'B'];
-            const tags = ['OFERTA', 'PREMIUM', 'NUEVO', 'ESPECIAL', 'BBQ', 'PROMO'];
-            const nombres = [
-              'Bistec de Primera', 
-              'Lomo Fino Premium', 
-              'Chuleta de Cerdo', 
-              'Pechuga Rellena', 
-              'Costillas BBQ', 
-              'Filete de Cerdo'
-            ];
-            const precios = ['$4.50', '$8.20', '$3.80', '$5.50', '$7.90', '$9.10'];
-            
+            const tags = ['OFERTA', 'PREMIUM', 'NUEVO', 'ESPECIAL', 'DESTACADO', 'PROMO'];
             for (let i = 0; i < 6; i++) {
-              storeState.productos.push({
+              queueService.state.productos.push({
                 id: baseId + i,
                 areaId: newArea.id,
                 tag: tags[i],
-                nombre: `${nombres[i]} (${newArea.nombre})`,
-                descripcion: `Descripción del producto ${nombres[i]}`,
-                precio: precios[i],
+                nombre: `Producto ${i + 1} (${newArea.nombre})`,
+                descripcion: `Descripción editable desde Vitrina (${newArea.nombre})`,
+                precio: '$5.00',
                 imagenUrl: '',
-                carrusel: carruseles[i]
+                carrusel: carruseles[i],
               });
             }
-            
-            saveState();
-            broadcast({ type: 'AREAS_UPDATED', data: { areas: storeState.areas } });
-            broadcast({ type: 'PRODUCTOS_UPDATED', data: { productos: storeState.productos } });
+
+            queueService.saveState();
+            broadcast({ type: 'AREAS_UPDATED', data: { areas: queueService.state.areas } });
+            broadcast({
+              type: 'PRODUCTOS_UPDATED',
+              data: { productos: queueService.state.productos },
+            });
           }
           break;
         }
 
         case 'UPDATE_AREA': {
-          const updatedArea = data.data?.area;
+          const updatedArea = payload.area;
           if (updatedArea) {
-            const index = storeState.areas.findIndex(a => a.id === updatedArea.id);
-            if (index !== -1) {
-              if (updatedArea.nombre !== undefined) storeState.areas[index].nombre = updatedArea.nombre;
-              if (updatedArea.ledColorPrimary !== undefined) storeState.areas[index].ledColorPrimary = updatedArea.ledColorPrimary;
-              if (updatedArea.ledColorSecondary !== undefined) storeState.areas[index].ledColorSecondary = updatedArea.ledColorSecondary;
-              saveState();
-              broadcast({ type: 'AREAS_UPDATED', data: { areas: storeState.areas } });
+            const idx = queueService.state.areas.findIndex((a) => a.id === updatedArea.id);
+            if (idx !== -1) {
+              if (updatedArea.nombre !== undefined)
+                queueService.state.areas[idx].nombre = updatedArea.nombre;
+              if (updatedArea.ledColorPrimary !== undefined)
+                queueService.state.areas[idx].ledColorPrimary = updatedArea.ledColorPrimary;
+              if (updatedArea.ledColorSecondary !== undefined)
+                queueService.state.areas[idx].ledColorSecondary = updatedArea.ledColorSecondary;
+              queueService.saveState();
+              broadcast({ type: 'AREAS_UPDATED', data: { areas: queueService.state.areas } });
             }
           }
           break;
         }
 
         case 'DELETE_AREA': {
-          const areaId = data.data?.areaId;
-          if (areaId && storeState.areas.length > 1) {
-            storeState.areas = storeState.areas.filter(a => a.id !== areaId);
-            storeState.productos = storeState.productos.filter(p => p.areaId !== areaId);
-            saveState();
-            broadcast({ type: 'AREAS_UPDATED', data: { areas: storeState.areas } });
-            broadcast({ type: 'PRODUCTOS_UPDATED', data: { productos: storeState.productos } });
-          }
-          break;
-        }
-          
-        case 'SET_KIOSK_ENABLED': {
-          const areaId = data.data?.areaId;
-          const enabled = data.data?.enabled;
-          const area = storeState.areas.find(a => a.id === areaId);
-          if (area) {
-            area.kioskEnabled = enabled;
-            saveState();
+          const areaId = payload.areaId;
+          if (areaId && queueService.state.areas.length > 1) {
+            queueService.state.areas = queueService.state.areas.filter((a) => a.id !== areaId);
+            queueService.state.productos = queueService.state.productos.filter(
+              (p) => p.areaId !== areaId
+            );
+            queueService.state.colaClientes = queueService.state.colaClientes.filter(
+              (c) => c.areaId !== areaId
+            );
+            queueService.saveState();
+            broadcast({ type: 'AREAS_UPDATED', data: { areas: queueService.state.areas } });
             broadcast({
-              type: 'AREAS_UPDATED',
-              data: { areas: storeState.areas }
+              type: 'PRODUCTOS_UPDATED',
+              data: { productos: queueService.state.productos },
             });
           }
           break;
         }
-          
-        case 'UPDATE_PROMO_IMAGES':
-          storeState.colorsMap = data.data.colorsMap;
-          broadcast({
-            type: 'COLORS_UPDATED',
-            data: { colorsMap: storeState.colorsMap }
-          });
-          break;
-          
-        case 'SET_TICKET_ID_CARD':
-          const { ticketNumber, idCard } = data.data;
-          storeState.ticketIdCards.set(ticketNumber, idCard);
-          broadcast({
-            type: 'TICKET_ID_CARD_SET',
-            data: { ticketNumber, idCard }
-          });
-          break;
-          
-        case 'UPDATE_PUBLICIDAD_SECCIONES':
-          storeState.publicidadSecciones = data.data.publicidadSecciones;
-          saveState(); // Guardamos porque es algo estático importante
-          broadcast({
-            type: 'PUBLICIDAD_SECCIONES_UPDATED',
-            data: { publicidadSecciones: storeState.publicidadSecciones }
-          });
-          break;
 
-        case 'UPDATE_PUBLICIDAD_CONFIG':
-          storeState.publicidadConfig = data.data.publicidadConfig;
-          saveState();
-          broadcast({
-            type: 'PUBLICIDAD_CONFIG_UPDATED',
-            data: { publicidadConfig: storeState.publicidadConfig }
-          });
+        case 'SET_KIOSK_ENABLED': {
+          const area = queueService.state.areas.find((a) => a.id === payload.areaId);
+          if (area) {
+            area.kioskEnabled = Boolean(payload.enabled);
+            queueService.saveState();
+            broadcast({ type: 'AREAS_UPDATED', data: { areas: queueService.state.areas } });
+          }
           break;
+        }
 
         case 'UPDATE_API_CONFIG': {
-          const areaId = data.data?.areaId;
-          const apiEnabled = data.data?.apiEnabled;
-          const apiUrl = data.data?.apiUrl;
-          const area = storeState.areas.find(a => a.id === areaId);
+          const area = queueService.state.areas.find((a) => a.id === payload.areaId);
           if (area) {
-            area.apiEnabled = apiEnabled;
-            area.apiUrl = apiUrl;
-            saveState();
+            area.apiEnabled = Boolean(payload.apiEnabled);
+            area.apiUrl = payload.apiUrl || '';
+            queueService.saveState();
+            broadcast({ type: 'AREAS_UPDATED', data: { areas: queueService.state.areas } });
+          }
+          break;
+        }
+
+        case 'ADD_MOSTRADOR': {
+          try {
+            queueService.addMostrador(payload.nombre, payload.areaId || '');
             broadcast({
-              type: 'AREAS_UPDATED',
-              data: { areas: storeState.areas }
+              type: 'MOSTRADORES_UPDATED',
+              data: {
+                mostradores: queueService.state.mostradores.filter((m) => m.activo),
+                allMostradores: queueService.state.mostradores,
+              },
+            });
+          } catch (err) {
+            sendTo(ws, { type: 'ERROR_OPERATION', data: { mensaje: err.message } });
+          }
+          break;
+        }
+
+        case 'UPDATE_MOSTRADOR': {
+          try {
+            queueService.updateMostrador(payload.id, payload.nombre, payload.areaId);
+            broadcast({
+              type: 'MOSTRADORES_UPDATED',
+              data: {
+                mostradores: queueService.state.mostradores.filter((m) => m.activo),
+                allMostradores: queueService.state.mostradores,
+              },
+            });
+          } catch (err) {
+            sendTo(ws, { type: 'ERROR_OPERATION', data: { mensaje: err.message } });
+          }
+          break;
+        }
+
+        case 'DELETE_MOSTRADOR': {
+          if (queueService.deleteMostrador(payload.id)) {
+            broadcast({
+              type: 'MOSTRADORES_UPDATED',
+              data: {
+                mostradores: queueService.state.mostradores.filter((m) => m.activo),
+                allMostradores: queueService.state.mostradores,
+              },
             });
           }
           break;
         }
-          
+
+        case 'UPDATE_PROMO_IMAGES': {
+          if (Array.isArray(payload.newUrls)) {
+            queueService.state.promoImages = payload.newUrls;
+            queueService.saveState();
+            broadcast({
+              type: 'PROMO_IMAGES_UPDATED',
+              data: { promoImages: queueService.state.promoImages },
+            });
+          }
+          break;
+        }
+
+        case 'UPDATE_COLORS': {
+          if (payload.colorsMap) {
+            queueService.state.colorsMap = {
+              ...queueService.state.colorsMap,
+              ...payload.colorsMap,
+            };
+            queueService.saveState();
+            broadcast({
+              type: 'COLORS_UPDATED',
+              data: { colorsMap: queueService.state.colorsMap },
+            });
+          }
+          break;
+        }
+
+        case 'SET_TICKET_ID_CARD': {
+          const { ticketNumber, idCard } = payload;
+          if (ticketNumber !== undefined && idCard !== undefined) {
+            queueService.ticketIdCards.set(ticketNumber, idCard);
+            broadcast({
+              type: 'TICKET_ID_CARD_SET',
+              data: { ticketNumber, idCard },
+            });
+          }
+          break;
+        }
+
+        case 'UPDATE_PUBLICIDAD_SECCIONES': {
+          queueService.state.publicidadSecciones = payload.publicidadSecciones || [];
+          queueService.saveState();
+          broadcast({
+            type: 'PUBLICIDAD_SECCIONES_UPDATED',
+            data: { publicidadSecciones: queueService.state.publicidadSecciones },
+          });
+          break;
+        }
+
+        case 'UPDATE_PUBLICIDAD_CONFIG': {
+          queueService.state.publicidadConfig =
+            payload.publicidadConfig || queueService.state.publicidadConfig;
+          queueService.saveState();
+          broadcast({
+            type: 'PUBLICIDAD_CONFIG_UPDATED',
+            data: { publicidadConfig: queueService.state.publicidadConfig },
+          });
+          break;
+        }
+
+        case 'UPDATE_SYSTEM_CONFIG': {
+          if (!validateAdminPin(payload.adminPin)) {
+            sendTo(ws, {
+              type: 'ERROR_OPERATION',
+              data: { mensaje: 'PIN de administrador incorrecto' },
+            });
+            break;
+          }
+          const updated = queueService.updateSystemConfig(payload.systemConfig || {});
+          broadcast({
+            type: 'SYSTEM_CONFIG_UPDATED',
+            data: { systemConfig: updated },
+          });
+          break;
+        }
+
+        case 'RESET_SYSTEM_CONFIG': {
+          if (!validateAdminPin(payload.adminPin)) {
+            sendTo(ws, {
+              type: 'ERROR_OPERATION',
+              data: { mensaje: 'PIN de administrador incorrecto' },
+            });
+            break;
+          }
+          const reset = queueService.resetSystemConfigToEnv();
+          broadcast({
+            type: 'SYSTEM_CONFIG_UPDATED',
+            data: { systemConfig: reset },
+          });
+          break;
+        }
+
+        case 'GET_STATS': {
+          sendTo(ws, {
+            type: 'STATS_UPDATED',
+            data: { estadisticas: queueService.getEstadisticas() },
+          });
+          break;
+        }
+
         case 'PING':
-          ws.send(JSON.stringify({ type: 'PONG' }));
+          sendTo(ws, { type: 'PONG' });
           break;
       }
     } catch (error) {
-      console.error('Error procesando mensaje:', error);
+      console.error('Error procesando mensaje WS:', error);
     }
   });
-  
-  // Manejo de desconexión
+
   ws.on('close', () => {
-    console.log('Cliente desconectado');
-    storeState.connectedClients.delete(ws);
+    connectedClients.delete(ws);
   });
-  
+
   ws.on('error', (error) => {
     console.error('Error en WebSocket:', error);
-    storeState.connectedClients.delete(ws);
+    connectedClients.delete(ws);
   });
 });
 
-// Iniciar servidor
-server.listen(PORT, () => {
+// Emitir estadísticas en vivo cada 5 segundos
+setInterval(() => {
+  if (connectedClients.size > 0) {
+    broadcast({
+      type: 'STATS_UPDATED',
+      data: { estadisticas: queueService.getEstadisticas() },
+    });
+  }
+}, 5000);
+
+server.listen(PORT, '0.0.0.0', () => {
   const localIP = getLocalIP();
   console.log('=========================================');
-  console.log('Servidor de Turnos Carnicería');
+  console.log(`TurneroKLK Server (${queueService.state.systemConfig.appTitle})`);
   console.log('=========================================');
-  console.log(`Servidor HTTP corriendo en: http://localhost:${PORT}`);
-  console.log(`Servidor WebSocket corriendo en: ws://localhost:${PORT}`);
-  console.log(`IP local para dispositivos: ${localIP}:${PORT}`);
+  console.log(`HTTP + Web: http://localhost:${PORT}`);
+  console.log(`Red local : http://${localIP}:${PORT}`);
+  console.log(`WebSocket : ws://${localIP}:${PORT}`);
+  console.log(`SQL Server: ${envConfig.db.enabled ? `${envConfig.db.server} (${envConfig.db.database})` : 'Deshabilitado (modo local)'}`);
   console.log('=========================================');
-  console.log('Estado inicial:');
-  console.log(`- Áreas configuradas: ${storeState.areas.length}`);
-  storeState.areas.forEach(a => {
-    console.log(`  * [${a.id}] ${a.nombre}: Turno ${a.currentTicket}/${a.lastTicket}`);
-  });
-  console.log(`- Kiosco habilitado: ${storeState.kioskEnabled}`);
-  console.log(`- Productos en vitrina: ${storeState.productos.length}`);
-  console.log(`- Logo configurado: ${storeState.storeLogo ? 'Sí' : 'No'}`);
-  console.log(`- Clientes conectados: ${storeState.connectedClients.size}`);
-  console.log('=========================================');
-  console.log('API REST disponible:');
-  console.log(`  GET  /api/productos`);
-  console.log(`  PUT  /api/productos/update/:id`);
-  console.log(`  GET  /api/logo`);
-  console.log(`  POST /api/logo/update`);
-  console.log('=========================================');
-  console.log('Esperando conexiones de dispositivos...');
 });
 
-// Manejo de cierre limpio
-process.on('SIGINT', () => {
-  console.log('\nApagando servidor...');
+function gracefulShutdown() {
+  console.log('\nGuardando estado y cerrando servidor...');
+  queueService.saveState();
   wss.close(() => {
-    console.log('Servidor WebSocket cerrado');
-    server.close(() => {
-      console.log('Servidor HTTP cerrado');
-      process.exit(0);
-    });
+    server.close(() => process.exit(0));
   });
-});
+}
+
+process.on('SIGINT', gracefulShutdown);
+process.on('SIGTERM', gracefulShutdown);

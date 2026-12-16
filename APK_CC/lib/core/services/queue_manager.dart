@@ -1,13 +1,14 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../theme/app_colors.dart';
+import '../models/system_config.dart';
 import 'websocket_service.dart';
 
 /// Manejador de estado reactivo para el sistema de turnos multiplataforma.
-/// Gestiona la numeración, el estado operativo del kiosco y la configuración de imágenes del carrusel.
+/// Gestiona colas, áreas, mostradores, configuración parametrizable y métricas en tiempo real.
 class QueueManager {
-  static const String _currentTicketKey = 'queue_current_ticket_key';
-  static const String _lastTicketKey = 'queue_last_ticket_key';
-  static const String _kioskEnabledKey = 'queue_kiosk_enabled_key';
   static const String _promoImagesKey = 'queue_promo_images_key';
 
   final SharedPreferences _prefs;
@@ -16,41 +17,79 @@ class QueueManager {
   /// Notificador para la lista de áreas (colas).
   late final ValueNotifier<List<dynamic>> areasNotifier;
 
-  /// Notificador para saber si el kiosco está operativo o cerrado.
+  /// Notificador para saber si el kiosco está operativo o cerrado globalmente.
   late final ValueNotifier<bool> isKioskEnabledNotifier;
 
-  // Notificadores de configuración de API
+  /// Notificador de pausa global del sistema.
+  final ValueNotifier<bool> pausadoNotifier = ValueNotifier<bool>(false);
+
+  /// Notificadores de configuración de API heredada.
   final ValueNotifier<bool> apiEnabledNotifier = ValueNotifier<bool>(false);
   final ValueNotifier<String> apiUrlNotifier = ValueNotifier<String>('');
+
+  /// Notificador para la configuración global parametrizable del sistema.
+  final ValueNotifier<SystemConfig> systemConfigNotifier =
+      ValueNotifier<SystemConfig>(const SystemConfig());
+
+  /// Notificador para mostradores activos y completos.
+  final ValueNotifier<List<dynamic>> mostradoresNotifier = ValueNotifier<List<dynamic>>([]);
+  final ValueNotifier<List<dynamic>> allMostradoresNotifier = ValueNotifier<List<dynamic>>([]);
+
+  /// Notificador para la cola detallada de clientes en espera.
+  final ValueNotifier<List<dynamic>> colaClientesNotifier = ValueNotifier<List<dynamic>>([]);
+
+  /// Notificador para historial de últimos turnos llamados.
+  final ValueNotifier<List<dynamic>> historialLlamadosNotifier = ValueNotifier<List<dynamic>>([]);
+
+  /// Notificador para métricas/estadísticas en tiempo real.
+  final ValueNotifier<Map<String, dynamic>> estadisticasNotifier =
+      ValueNotifier<Map<String, dynamic>>({
+    'atendidosHoy': 0,
+    'atendidosTotal': 0,
+    'atendidosEstaHora': 0,
+    'colaLength': 0,
+    'tiempoPromedioEspera': 0,
+    'tiempoPromedioAtencion': 0,
+    'turnosPorHora': <String, dynamic>{},
+    'pausado': false,
+    'dbEnabled': false,
+  });
+
+  /// Notificador para eventos de rellamado y errores operativos.
+  final ValueNotifier<Map<String, dynamic>?> lastRecallNotifier =
+      ValueNotifier<Map<String, dynamic>?>(null);
+  final ValueNotifier<String?> lastErrorNotifier = ValueNotifier<String?>(null);
 
   /// Notificador para la lista de URLs de imágenes a rotar en la pantalla de TV.
   late final ValueNotifier<List<String>> promoImagesNotifier;
 
-  /// Notificador para las secciones de publicidad
+  /// Notificador para las secciones de publicidad.
   late final ValueNotifier<List<dynamic>> publicidadSeccionesNotifier;
 
-  /// Notificador para la configuración de publicidad (tiempo, transición, etc.)
+  /// Notificador para la configuración de publicidad (tiempo, transición, etc.).
   late final ValueNotifier<Map<String, dynamic>> publicidadConfigNotifier;
 
   /// Notificador para el mapa de cédulas por número de turno.
   late final ValueNotifier<Map<int, String>> ticketIdCardsNotifier;
 
   QueueManager(this._prefs) {
-    // Carga los valores iniciales persistidos
-    final bool kioskEnabledSaved = _prefs.getBool(_kioskEnabledKey) ?? true;
-    
-    // Lista de imágenes promocionales por defecto (imágenes genéricas de atención al cliente de Unsplash)
     final List<String> defaultImages = [
-      'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=800&auto=format&fit=crop&q=60', // Oficina/atención al cliente
-      'https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?w=800&auto=format&fit=crop&q=60', // Servicio al cliente
-      'https://images.unsplash.com/photo-1559136555-9303baea8ebd?w=800&auto=format&fit=crop&q=60', // Recepción moderna
+      'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=800&auto=format&fit=crop&q=60',
+      'https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?w=800&auto=format&fit=crop&q=60',
     ];
-    final List<String> promoImagesSaved = _prefs.getStringList(_promoImagesKey) ?? defaultImages;
+    final List<String> promoImagesSaved =
+        _prefs.getStringList(_promoImagesKey) ?? defaultImages;
 
     areasNotifier = ValueNotifier<List<dynamic>>([
-      {'id': 'turnero', 'nombre': 'Turnero', 'currentTicket': 0, 'lastTicket': 0}
+      {
+        'id': 'general',
+        'nombre': 'Atención General',
+        'currentTicket': 0,
+        'lastTicket': 0,
+        'kioskEnabled': true,
+      }
     ]);
-    isKioskEnabledNotifier = ValueNotifier<bool>(kioskEnabledSaved);
+    isKioskEnabledNotifier = ValueNotifier<bool>(true);
     promoImagesNotifier = ValueNotifier<List<String>>(promoImagesSaved);
     publicidadSeccionesNotifier = ValueNotifier<List<dynamic>>([]);
     publicidadConfigNotifier = ValueNotifier<Map<String, dynamic>>({
@@ -59,178 +98,205 @@ class QueueManager {
     });
     ticketIdCardsNotifier = ValueNotifier<Map<int, String>>({});
 
-    // Inicializar WebSocket service
     _webSocketService.initialize(queueManager: this, prefs: _prefs);
   }
 
-  /// Obtiene un área por su ID (útil para métodos de conveniencia).
+  /// Obtiene un área por su ID.
   Map<String, dynamic>? getArea(String areaId) {
     try {
-      return areasNotifier.value.firstWhere((a) => a['id'] == areaId);
-    } catch (e) {
+      return areasNotifier.value.firstWhere((a) => a['id'] == areaId)
+          as Map<String, dynamic>;
+    } catch (_) {
       return null;
     }
   }
 
-  /// Registra un nuevo turno en el Kiosco Digital y lo persiste.
-  /// Retorna el número de turno asignado (circular de 1 a 99).
-  int issueNewTicket(String areaId) {
+  /// Retorna el máximo de numeración de tickets configurado.
+  int get maxTicketNumber => systemConfigNotifier.value.maxTicketNumber;
+
+  /// Formatea un número de turno con ceros a la izquierda.
+  String formatTicket(int ticketNumber) {
+    final width = maxTicketNumber >= 100 ? 3 : 2;
+    return ticketNumber.toString().padLeft(width, '0');
+  }
+
+  /// Registra un nuevo turno en el Kiosco Digital (con cédula opcional o modo rápido).
+  int issueNewTicket(
+    String areaId, {
+    String? cedula,
+    String? nombre,
+    bool rapido = false,
+  }) {
     final area = getArea(areaId);
     if (area == null) return 0;
-    
-    int nextTicket = (area['lastTicket'] as int) + 1;
-    if (nextTicket > 99) nextTicket = 1;
-    
-    // Actualización optimista local
+
+    final int maxNum = maxTicketNumber;
+    int nextTicket = (area['lastTicket'] as int? ?? 0) + 1;
+    if (nextTicket > maxNum) nextTicket = 1;
+
     final newAreas = List<dynamic>.from(areasNotifier.value);
     final index = newAreas.indexWhere((a) => a['id'] == areaId);
     if (index != -1) {
-      newAreas[index]['lastTicket'] = nextTicket;
+      newAreas[index] = Map<String, dynamic>.from(newAreas[index])
+        ..['lastTicket'] = nextTicket;
       areasNotifier.value = newAreas;
     }
-    
-    // Enviar al servidor WebSocket
-    _webSocketService.issueNewTicket(areaId);
-    
+
+    _webSocketService.issueNewTicket(
+      areaId,
+      cedula: cedula,
+      nombre: nombre,
+      rapido: rapido,
+    );
+
     return nextTicket;
   }
 
   /// Llama al siguiente turno en el Panel de Control si hay clientes en cola.
-  /// Retorna [true] si se avanzó con éxito, o [false] si ya se atendió a todos en espera.
-  bool callNextTicket(String areaId) {
+  bool callNextTicket(
+    String areaId, {
+    String? mostrador,
+    String? ticketId,
+  }) {
     final area = getArea(areaId);
     if (area == null) return false;
-    
-    // Si el turno actual alcanzó al último emitido, la cola está vacía.
-    if (area['currentTicket'] == area['lastTicket']) {
-      return false; 
+
+    final hasQueueForArea =
+        colaClientesNotifier.value.any((c) => c['areaId'] == areaId);
+    final current = area['currentTicket'] as int? ?? 0;
+    final last = area['lastTicket'] as int? ?? 0;
+
+    if (!hasQueueForArea && current == last) {
+      return false;
     }
-    
-    int nextTicket = (area['currentTicket'] as int) + 1;
-    if (nextTicket > 99) nextTicket = 1;
-    
-    // Actualización optimista
+
+    final int maxNum = maxTicketNumber;
+    int nextTicket = current + 1;
+    if (nextTicket > maxNum) nextTicket = 1;
+
     final newAreas = List<dynamic>.from(areasNotifier.value);
     final index = newAreas.indexWhere((a) => a['id'] == areaId);
-    if (index != -1) {
-      newAreas[index]['currentTicket'] = nextTicket;
+    if (index != -1 && ticketId == null) {
+      newAreas[index] = Map<String, dynamic>.from(newAreas[index])
+        ..['currentTicket'] = nextTicket;
       areasNotifier.value = newAreas;
     }
-    
-    // Enviar al servidor WebSocket
-    _webSocketService.callNextTicket(areaId);
-    
+
+    _webSocketService.callNextTicket(
+      areaId,
+      mostrador: mostrador,
+      ticketId: ticketId,
+    );
+
     return true;
   }
 
-  /// Permite al carnicero o administrador modificar manualmente el turno actual.
-  /// Ideal para corregir desincronizaciones o llamar un turno específico.
-  void setCurrentTicket(String areaId, int newTicketNumber) {
-    final newAreas = List<dynamic>.from(areasNotifier.value);
-    final index = newAreas.indexWhere((a) => a['id'] == areaId);
-    if (index != -1) {
-      newAreas[index]['currentTicket'] = newTicketNumber;
-      if (newTicketNumber > (newAreas[index]['lastTicket'] as int)) {
-        newAreas[index]['lastTicket'] = newTicketNumber;
-      }
-      areasNotifier.value = newAreas;
-    }
-    
-    // Enviar al servidor WebSocket
-    _webSocketService.setCurrentTicket(areaId, newTicketNumber);
+  /// Rellama el turno actual de un área.
+  void recallTicket(String areaId, {String? mostrador}) {
+    _webSocketService.recallTicket(areaId, mostrador: mostrador);
   }
 
-  /// Habilita o deshabilita el Kiosco desde el panel de control.
-  void setKioskEnabled(String areaId, bool enabled) {
-    // Actualización local de áreas
+  /// Finaliza/atiende el turno actual del área.
+  void finishTicket(String areaId, {String? mostrador}) {
+    _webSocketService.finishTicket(areaId, mostrador: mostrador);
+  }
+
+  /// Salta el turno actual devolviéndolo al principio de la cola.
+  void skipTicket(String areaId) {
+    _webSocketService.skipTicket(areaId);
+  }
+
+  /// Pausa o reanuda el sistema globalmente.
+  void togglePausa([bool? pausado]) {
+    _webSocketService.togglePausa(pausado);
+  }
+
+  /// Permite modificar manualmente el turno actual (botón de pánico).
+  void setCurrentTicket(String areaId, int newTicketNumber, {String? mostrador}) {
     final newAreas = List<dynamic>.from(areasNotifier.value);
     final index = newAreas.indexWhere((a) => a['id'] == areaId);
     if (index != -1) {
-      newAreas[index]['kioskEnabled'] = enabled;
+      final updated = Map<String, dynamic>.from(newAreas[index]);
+      updated['currentTicket'] = newTicketNumber;
+      if (newTicketNumber > (updated['lastTicket'] as int? ?? 0)) {
+        updated['lastTicket'] = newTicketNumber;
+      }
+      newAreas[index] = updated;
       areasNotifier.value = newAreas;
     }
-    
-    // Enviar al servidor WebSocket
+
+    _webSocketService.setCurrentTicket(areaId, newTicketNumber, mostrador: mostrador);
+  }
+
+  /// Habilita o deshabilita el Kiosco del área desde el panel de control.
+  void setKioskEnabled(String areaId, bool enabled) {
+    final newAreas = List<dynamic>.from(areasNotifier.value);
+    final index = newAreas.indexWhere((a) => a['id'] == areaId);
+    if (index != -1) {
+      newAreas[index] = Map<String, dynamic>.from(newAreas[index])
+        ..['kioskEnabled'] = enabled;
+      areasNotifier.value = newAreas;
+    }
+
     _webSocketService.setKioskEnabled(areaId, enabled);
   }
 
   void updateApiConfig(String areaId, bool enabled, String url) {
-    // Actualización local de áreas
     final newAreas = List<dynamic>.from(areasNotifier.value);
     final index = newAreas.indexWhere((a) => a['id'] == areaId);
     if (index != -1) {
-      newAreas[index]['apiEnabled'] = enabled;
-      newAreas[index]['apiUrl'] = url;
+      newAreas[index] = Map<String, dynamic>.from(newAreas[index])
+        ..['apiEnabled'] = enabled
+        ..['apiUrl'] = url;
       areasNotifier.value = newAreas;
     }
-    
+
     _webSocketService.updateApiConfig(areaId, enabled, url);
   }
 
-  /// Actualiza la lista de URLs de las imágenes promocionales en el carrusel de la TV.
   void updatePromoImages(List<String> newUrls) {
     promoImagesNotifier.value = newUrls;
     _prefs.setStringList(_promoImagesKey, newUrls);
-    
-    // Enviar al servidor WebSocket
     _webSocketService.updatePromoImages(newUrls);
   }
 
-  /// Actualiza las secciones de publicidad
   void updatePublicidadSecciones(List<dynamic> secciones) {
     publicidadSeccionesNotifier.value = secciones;
-    // Enviar al servidor WebSocket
     _webSocketService.updatePublicidadSecciones(secciones);
   }
 
-  /// Actualiza la configuración global de publicidad
   void updatePublicidadConfig(Map<String, dynamic> config) {
     publicidadConfigNotifier.value = config;
     _webSocketService.updatePublicidadConfig(config);
   }
 
-  /// Reinicia los contadores de turnos a cero (limpieza diaria).
   void resetQueue([String? areaId]) {
     final newAreas = List<dynamic>.from(areasNotifier.value);
-    if (areaId != null) {
-      final index = newAreas.indexWhere((a) => a['id'] == areaId);
-      if (index != -1) {
-        newAreas[index]['currentTicket'] = 0;
-        newAreas[index]['lastTicket'] = 0;
-      }
-    } else {
-      for (var area in newAreas) {
-        area['currentTicket'] = 0;
-        area['lastTicket'] = 0;
+    for (int i = 0; i < newAreas.length; i++) {
+      if (areaId == null || newAreas[i]['id'] == areaId) {
+        newAreas[i] = Map<String, dynamic>.from(newAreas[i])
+          ..['currentTicket'] = 0
+          ..['lastTicket'] = 0;
       }
     }
     areasNotifier.value = newAreas;
-    
-    // Enviar comando al servidor WebSocket
     _webSocketService.resetQueue(areaId);
   }
-  
+
   // Operaciones de áreas
-  void addArea(Map<String, dynamic> area) {
-    _webSocketService.addArea(area);
-  }
+  void addArea(Map<String, dynamic> area) => _webSocketService.addArea(area);
+  void updateArea(Map<String, dynamic> area) => _webSocketService.updateArea(area);
+  void deleteArea(String areaId) => _webSocketService.deleteArea(areaId);
 
-  void updateArea(Map<String, dynamic> area) {
-    _webSocketService.updateArea(area);
-  }
-
-  /// Actualiza los colores del Visor LED TV para el área especificada.
-  /// [primaryColor] y [secondaryColor] son strings en formato 0xFFRRGGBB.
   void updateAreaColors(String areaId, String primaryColor, String secondaryColor) {
-    // Actualización optimista local
     final newAreas = List<dynamic>.from(areasNotifier.value);
     final index = newAreas.indexWhere((a) => a['id'] == areaId);
     if (index != -1) {
-      newAreas[index]['ledColorPrimary'] = primaryColor;
-      newAreas[index]['ledColorSecondary'] = secondaryColor;
+      newAreas[index] = Map<String, dynamic>.from(newAreas[index])
+        ..['ledColorPrimary'] = primaryColor
+        ..['ledColorSecondary'] = secondaryColor;
       areasNotifier.value = newAreas;
     }
-    // Enviar al servidor via WebSocket (reutilizamos UPDATE_AREA)
     _webSocketService.updateArea({
       'id': areaId,
       'ledColorPrimary': primaryColor,
@@ -238,25 +304,100 @@ class QueueManager {
     });
   }
 
-  void deleteArea(String areaId) {
-    _webSocketService.deleteArea(areaId);
+  // Operaciones de mostradores
+  void addMostrador(String nombre, [String areaId = '']) =>
+      _webSocketService.addMostrador(nombre, areaId);
+  void updateMostrador(String id, String nombre, [String? areaId]) =>
+      _webSocketService.updateMostrador(id, nombre, areaId);
+  void deleteMostrador(String id) => _webSocketService.deleteMostrador(id);
+
+  // Operaciones de configuración del sistema
+  void updateSystemConfig(Map<String, dynamic> partialConfig, {String? adminPin}) {
+    _webSocketService.updateSystemConfig(partialConfig, adminPin: adminPin);
   }
 
-  /// Asocia un número de turno con una cédula en el servidor.
+  void resetSystemConfig({String? adminPin}) {
+    _webSocketService.resetSystemConfig(adminPin: adminPin);
+  }
+
+  void updateGlobalColors(Map<String, String> colorsMap) {
+    AppColors.instance.updateFromMap(colorsMap);
+    _webSocketService.updateColors(colorsMap);
+  }
+
   void setTicketIdCard(String areaId, int ticketNumber, String idCard) {
-    // Localmente guardamos compuesto areaId_ticketNumber para evitar colisiones
-    final map = Map<int, String>.from(ticketIdCardsNotifier.value);
-    // Nota: Por ahora mantendremos el mapeo int->String local si es posible, 
-    // pero idealmente deberíamos cambiar el notifier a Map<String, String>.
-    // Solo lo envío al server por ahora y lo manejo global si no hay cambios mayores en cliente.
     _webSocketService.setTicketIdCard(areaId, ticketNumber, idCard);
   }
 
-  /// Obtiene la cédula asociada a un número de turno
   String? getIdCardForTicket(int ticketNumber) {
     return ticketIdCardsNotifier.value[ticketNumber];
   }
 
-  /// Getter para el servicio WebSocket
+  /// Consulta un cliente en el backend (SQL Server si DB_ENABLED=true).
+  Future<Map<String, dynamic>?> buscarClienteBackend(String cedula) async {
+    try {
+      final uri = Uri.parse(_webSocketService.buildHttpUrl('/api/clientes/buscar/$cedula'));
+      final response = await http.get(uri).timeout(const Duration(seconds: 4));
+      if (response.statusCode == 200) {
+        final body = json.decode(response.body) as Map<String, dynamic>;
+        if (body['found'] == true && body['data'] != null) {
+          return Map<String, dynamic>.from(body['data']);
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /// Consulta seguimiento detallado (SQL Server o fallback local).
+  Future<Map<String, dynamic>> fetchSeguimientoDetallado(String fecha) async {
+    final uri = Uri.parse(
+      _webSocketService.buildHttpUrl('/api/seguimiento/detallado?fecha=$fecha'),
+    );
+    final response = await http.get(uri).timeout(const Duration(seconds: 10));
+    final body = json.decode(response.body) as Map<String, dynamic>;
+    if (response.statusCode == 200 && body['success'] == true) {
+      return body;
+    }
+    if (body['fallback'] != null) {
+      return Map<String, dynamic>.from(body['fallback']);
+    }
+    throw Exception(body['error'] ?? 'Error obteniendo seguimiento detallado');
+  }
+
+  /// Consulta seguimiento por pedidos (SQL Server o fallback local).
+  Future<Map<String, dynamic>> fetchSeguimientoPedidos(String fecha) async {
+    final uri = Uri.parse(
+      _webSocketService.buildHttpUrl('/api/seguimiento/pedidos?fecha=$fecha'),
+    );
+    final response = await http.get(uri).timeout(const Duration(seconds: 12));
+    final body = json.decode(response.body) as Map<String, dynamic>;
+    if (response.statusCode == 200 && body['success'] == true) {
+      return body;
+    }
+    if (body['fallback'] != null) {
+      return Map<String, dynamic>.from(body['fallback']);
+    }
+    throw Exception(body['error'] ?? 'Error obteniendo seguimiento por pedido');
+  }
+
+  /// Verifica el PIN de administrador contra el backend.
+  Future<bool> verifyAdminPin(String pin) async {
+    try {
+      final uri = Uri.parse(_webSocketService.buildHttpUrl('/api/config/verify-pin'));
+      final response = await http
+          .post(
+            uri,
+            headers: {'Content-Type': 'application/json'},
+            body: json.encode({'pin': pin}),
+          )
+          .timeout(const Duration(seconds: 4));
+      if (response.statusCode == 200) {
+        final body = json.decode(response.body) as Map<String, dynamic>;
+        return body['valid'] == true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
   WebSocketService get webSocketService => _webSocketService;
 }

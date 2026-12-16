@@ -53,9 +53,9 @@ npm start
 ```
 
 El servidor mostrará:
-- URL HTTP: `http://localhost:3005`
-- URL WebSocket: `ws://localhost:3005`
-- **IP local para dispositivos**: `192.168.x.x:3005` (¡Anota esta IP!)
+- URL HTTP: `http://localhost:8005`
+- URL WebSocket: `ws://localhost:8005`
+- **IP local para dispositivos**: `192.168.x.x:8005` (¡Anota esta IP!)
 
 ### 2. Aplicación Flutter (Dispositivos Android)
 
@@ -76,7 +76,7 @@ flutter build apk --release
 
 1. **Instalar la APK** en cada dispositivo Android
 2. **Abrir la aplicación**
-3. **Ingresar la IP del servidor** (ej: `192.168.1.10:3005`)
+3. **Ingresar la IP del servidor** (ej: `192.168.1.10:8005`)
 4. **Seleccionar el rol** del dispositivo:
    - **Kiosco**: Para que los clientes saquen turnos
    - **TV**: Para mostrar turnos en pantalla grande
