@@ -29,6 +29,7 @@ class CustomNumericKeyboard extends StatelessWidget {
 
     return RepaintBoundary(
       child: Container(
+        constraints: const BoxConstraints(maxWidth: 460),
         padding: EdgeInsets.symmetric(
           horizontal: outerPadding,
         ),
@@ -96,7 +97,7 @@ class CustomNumericKeyboard extends StatelessWidget {
       child: Padding(
         padding: EdgeInsets.all(context.sp(0.6)),
         child: SizedBox(
-          height: height,
+          height: height < 48 ? 48 : height,
           child: OutlinedButton(
             style: OutlinedButton.styleFrom(
               backgroundColor: const Color(0xFFF0F0F0),
@@ -137,7 +138,7 @@ class CustomNumericKeyboard extends StatelessWidget {
       child: Padding(
         padding: EdgeInsets.all(context.sp(0.6)),
         child: SizedBox(
-          height: height,
+          height: height < 48 ? 48 : height,
           child: OutlinedButton(
             style: OutlinedButton.styleFrom(
               backgroundColor: backgroundColor,

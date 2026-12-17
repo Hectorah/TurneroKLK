@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import '../../../core/services/queue_manager.dart';
+import '../../../widgets/common/media_card.dart';
 import 'package:video_player/video_player.dart';
 
 class PublicidadCarouselScreen extends StatefulWidget {
@@ -120,15 +122,16 @@ class _PublicidadCarouselScreenState extends State<PublicidadCarouselScreen> {
         isOnlyItem: _imagenes.length == 1,
       );
     } else {
-      return Image.network(
-        _buildImageUrl(url),
+      return CachedNetworkImage(
+        imageUrl: _buildImageUrl(url),
         key: ValueKey<int>(index),
         fit: BoxFit.cover,
         width: double.infinity,
         height: double.infinity,
-        errorBuilder: (context, error, stackTrace) {
+        placeholder: (_, _) => const ShimmerBox(borderRadius: BorderRadius.zero),
+        errorWidget: (context, url, error) {
           return const Center(
-            child: Icon(Icons.broken_image, color: Colors.white54, size: 100),
+            child: Icon(Icons.broken_image_rounded, color: Colors.white54, size: 80),
           );
         },
       );

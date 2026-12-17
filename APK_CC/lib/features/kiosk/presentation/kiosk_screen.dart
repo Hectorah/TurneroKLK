@@ -6,6 +6,7 @@ import '../../../core/services/role_service.dart';
 import '../../../core/services/queue_manager.dart';
 import '../../../core/utils/responsive_utils.dart';
 import '../../../theme/app_colors.dart';
+import '../../../widgets/common/common_widgets.dart';
 import '../../../widgets/custom_numeric_keyboard.dart';
 import '../../../widgets/dynamic_store_logo.dart';
 import '../../../widgets/ticket_dialog.dart';
@@ -63,28 +64,13 @@ class _KioskScreenState extends State<KioskScreen> {
   Future<void> _onConfirm() async {
     if (_idNumber.isEmpty || _idNumber.length > 8) {
       HapticFeedback.vibrate();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Cédula no válida. Ingrese entre 1 y 8 dígitos',
-            style: TextStyle(
-              fontSize: context.isTabletOrTv
-                  ? context.sp(1.6)
-                  : context.sp(3.2),
-              fontWeight: FontWeight.bold,
-              color: AppColors.white,
-            ),
-            textAlign: TextAlign.center,
-          ),
-          backgroundColor: AppColors.error,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(context.sp(1.5)),
-          ),
-          margin: EdgeInsets.all(context.sp(2.0)),
-          duration: const Duration(seconds: 3),
-        ),
-      );
+      if (mounted) {
+        AppSnackBar.show(
+          context,
+          message: 'Cédula no válida. Ingrese entre 1 y 8 dígitos.',
+          type: AppFeedbackType.error,
+        );
+      }
       return;
     }
 
@@ -250,25 +236,12 @@ class _KioskScreenState extends State<KioskScreen> {
     });
   }
 
-  /// Muestra feedback visual para los taps
   void _showTapFeedback(String message) {
-    // Mostrar snackbar
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          message,
-          style: TextStyle(
-            fontSize: context.isTabletOrTv
-                ? context.sp(1.6)
-                : context.sp(2.4),
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        duration: const Duration(milliseconds: 800),
-        backgroundColor: const Color(0xFFD32F2F),
-        behavior: SnackBarBehavior.floating,
-        margin: EdgeInsets.all(context.sp(2.0)),
-      ),
+    AppSnackBar.show(
+      context,
+      message: message,
+      type: AppFeedbackType.info,
+      duration: const Duration(milliseconds: 900),
     );
   }
 
@@ -391,7 +364,7 @@ class _KioskScreenState extends State<KioskScreen> {
                     _idNumber = '';
                   });
                 },
-                icon: Icon(Icons.arrow_back, color: AppColors.primary),
+                icon: Icon(Icons.arrow_back_rounded, color: AppColors.primary),
                 label: Text('Volver a Áreas', style: TextStyle(color: AppColors.primary)),
               ),
             ),
@@ -416,9 +389,9 @@ class _KioskScreenState extends State<KioskScreen> {
               height: displayHeight,
               padding: EdgeInsets.symmetric(horizontal: context.wp(4.0)),
               decoration: BoxDecoration(
-                color: const Color(0xFFF7F7F7),
-                borderRadius: BorderRadius.circular(context.sp(1.5)),
-                border: Border.all(color: AppColors.primary, width: 2.5),
+                color: AppColors.background,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppColors.primary, width: 2.2),
               ),
               child: Center(
                 child: _isValidating

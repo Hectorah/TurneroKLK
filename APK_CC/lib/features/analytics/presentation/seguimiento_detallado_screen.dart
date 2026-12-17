@@ -2,13 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../core/services/queue_manager.dart';
 import '../../../core/services/role_service.dart';
-import '../../../core/utils/responsive_utils.dart';
 import '../../../theme/app_colors.dart';
+import '../../../theme/app_theme.dart';
+import '../../../widgets/common/common_widgets.dart';
 import '../../role_selection/presentation/role_selection_screen.dart';
 import 'seguimiento_pedidos_screen.dart';
 
-/// Pantalla de Seguimiento Detallado por Etapas (migrada de Turnero/SeguimientoDetallado.jsx).
-/// Funciona con SQL Server (KLKPOS) si está habilitado, o con métricas locales del turnero.
+/// Pantalla de Seguimiento Detallado por Etapas (Material 3 + grilla 8px).
 class SeguimientoDetalladoScreen extends StatefulWidget {
   final RoleService roleService;
   final QueueManager queueManager;
@@ -24,12 +24,8 @@ class SeguimientoDetalladoScreen extends StatefulWidget {
       _SeguimientoDetalladoScreenState();
 }
 
-class _SeguimientoDetalladoScreenState extends State<SeguimientoDetalladoScreen> {
-  static const Color _systemStone = Color(0xFFF5F5F4);
-  static const Color _systemSlate = Color(0xFF475569);
-  static const Color _systemTeal = Color(0xFF0D9488);
-  Color get _primary => AppColors.primary;
-
+class _SeguimientoDetalladoScreenState
+    extends State<SeguimientoDetalladoScreen> {
   DateTime _selectedDate = DateTime.now();
   Map<String, dynamic>? _data;
   String _source = 'local';
@@ -52,7 +48,8 @@ class _SeguimientoDetalladoScreenState extends State<SeguimientoDetalladoScreen>
     });
 
     try {
-      final res = await widget.queueManager.fetchSeguimientoDetallado(_formattedDate);
+      final res =
+          await widget.queueManager.fetchSeguimientoDetallado(_formattedDate);
       final List<dynamic> rows = res['data'] as List<dynamic>? ?? [];
       if (!mounted) return;
       setState(() {
@@ -96,6 +93,17 @@ class _SeguimientoDetalladoScreenState extends State<SeguimientoDetalladoScreen>
     );
   }
 
+  void _goToPedidos() {
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => SeguimientoPedidosScreen(
+          roleService: widget.roleService,
+          queueManager: widget.queueManager,
+        ),
+      ),
+    );
+  }
+
   String _formatTiempo(dynamic segundos) {
     if (segundos == null) return '--';
     final int totalSeg = (segundos as num).round();
@@ -111,229 +119,191 @@ class _SeguimientoDetalladoScreenState extends State<SeguimientoDetalladoScreen>
 
   @override
   Widget build(BuildContext context) {
-    final bool isWide = context.isTabletOrTv;
-    final bool canViewPedidos =
-        widget.queueManager.systemConfigNotifier.value.screens.seguimientoPedidos;
+    final Color primary = Theme.of(context).colorScheme.primary;
+    final TextTheme textTheme = Theme.of(context).textTheme;
+    final bool canViewPedidos = widget
+        .queueManager.systemConfigNotifier.value.screens.seguimientoPedidos;
 
     return Scaffold(
-      backgroundColor: _systemStone,
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 1,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded, color: _systemSlate),
+          icon: const Icon(Icons.arrow_back_rounded),
           onPressed: _backToHome,
           tooltip: 'Volver al menú',
         ),
         title: Row(
           children: [
-            const Icon(Icons.bar_chart_rounded, color: Color(0xFFF59E0B)),
-            const SizedBox(width: 8),
             Flexible(
               child: Text(
                 'Seguimiento Detallado',
-                style: TextStyle(
-                  color: _primary,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 18,
-                ),
+                style: textTheme.titleLarge?.copyWith(color: primary),
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: _source == 'sql'
-                    ? _systemTeal.withValues(alpha: 0.12)
-                    : _primary.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Text(
-                _source == 'sql' ? 'SQL Server' : 'Local',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                  color: _source == 'sql' ? _systemTeal : _primary,
-                ),
-              ),
+            const SizedBox(width: AppSpacing.xs),
+            StatusBadge(
+              label: _source == 'sql' ? 'SQL' : 'Local',
+              color: _source == 'sql' ? AppColors.success : primary,
             ),
           ],
         ),
         actions: [
           TextButton.icon(
             onPressed: _pickDate,
-            icon: Icon(Icons.calendar_today_rounded, size: 16, color: _primary),
-            label: Text(
-              _formattedDate,
-              style: const TextStyle(color: _systemSlate, fontWeight: FontWeight.w600),
-            ),
-          ),
-          IconButton(
-            onPressed: () {
-              setState(() => _selectedDate = DateTime.now());
-              _fetchData();
-            },
-            icon: const Icon(Icons.today_rounded, color: _systemTeal),
-            tooltip: 'Hoy',
+            icon: Icon(Icons.calendar_today_rounded, size: 16, color: primary),
+            label: Text(_formattedDate),
           ),
           IconButton(
             onPressed: _fetchData,
-            icon: const Icon(Icons.refresh_rounded, color: _systemSlate),
+            icon: const Icon(Icons.refresh_rounded),
             tooltip: 'Actualizar',
           ),
-          if (canViewPedidos && isWide)
-            Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _primary,
-                  foregroundColor: Colors.white,
-                ),
-                onPressed: () {
-                  Navigator.of(context).pushReplacement(
-                    MaterialPageRoute(
-                      builder: (_) => SeguimientoPedidosScreen(
-                        roleService: widget.roleService,
-                        queueManager: widget.queueManager,
-                      ),
-                    ),
-                  );
-                },
-                icon: const Icon(Icons.list_alt_rounded, size: 18),
-                label: const Text('Ver por Pedido'),
-              ),
-            ),
         ],
       ),
       body: SafeArea(
         child: _loading
             ? const Center(child: CircularProgressIndicator())
             : _error != null
-                ? _buildErrorState()
+                ? EmptyStateWidget(
+                    icon: Icons.error_outline_rounded,
+                    title: 'Error cargando métricas',
+                    subtitle: _error!,
+                    actionLabel: 'Reintentar',
+                    onAction: _fetchData,
+                    accentColor: AppColors.error,
+                  )
                 : _data == null
-                    ? _buildEmptyState()
+                    ? EmptyStateWidget(
+                        icon: Icons.bar_chart_rounded,
+                        title: 'Sin datos disponibles',
+                        subtitle:
+                            'No hay registros para la fecha $_formattedDate.',
+                        actionLabel: 'Consultar hoy',
+                        onAction: () {
+                          setState(() => _selectedDate = DateTime.now());
+                          _fetchData();
+                        },
+                      )
                     : RefreshIndicator(
                         onRefresh: _fetchData,
-                        child: SingleChildScrollView(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: EdgeInsets.all(isWide ? 24 : 14),
-                          child: Center(
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 1280),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  _buildKpiGrid(isWide),
-                                  const SizedBox(height: 18),
-                                  if (isWide)
-                                    Row(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Expanded(child: _buildStageAveragesCard()),
-                                        const SizedBox(width: 18),
-                                        Expanded(child: _buildTotalTimesCard()),
-                                      ],
-                                    )
-                                  else ...[
-                                    _buildStageAveragesCard(),
-                                    const SizedBox(height: 14),
-                                    _buildTotalTimesCard(),
-                                  ],
-                                  if (canViewPedidos && !isWide) ...[
-                                    const SizedBox(height: 16),
-                                    ElevatedButton.icon(
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor: _primary,
-                                        foregroundColor: Colors.white,
-                                        padding: const EdgeInsets.symmetric(vertical: 14),
-                                      ),
-                                      onPressed: () {
-                                        Navigator.of(context).pushReplacement(
-                                          MaterialPageRoute(
-                                            builder: (_) => SeguimientoPedidosScreen(
-                                              roleService: widget.roleService,
-                                              queueManager: widget.queueManager,
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            final bool isWide = constraints.maxWidth >= 720;
+                            return SingleChildScrollView(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              padding: const EdgeInsets.all(AppSpacing.md),
+                              child: Center(
+                                child: ConstrainedBox(
+                                  constraints:
+                                      const BoxConstraints(maxWidth: 1120),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      _buildKpiGrid(context, isWide, primary),
+                                      const SizedBox(height: AppSpacing.md),
+                                      if (isWide)
+                                        Row(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Expanded(
+                                              child: _buildStageAveragesCard(
+                                                context,
+                                              ),
                                             ),
+                                            const SizedBox(width: AppSpacing.md),
+                                            Expanded(
+                                              child: _buildTotalTimesCard(
+                                                context,
+                                                primary,
+                                              ),
+                                            ),
+                                          ],
+                                        )
+                                      else ...[
+                                        _buildStageAveragesCard(context),
+                                        const SizedBox(height: AppSpacing.md),
+                                        _buildTotalTimesCard(context, primary),
+                                      ],
+                                      if (canViewPedidos) ...[
+                                        const SizedBox(height: AppSpacing.lg),
+                                        ElevatedButton.icon(
+                                          onPressed: _goToPedidos,
+                                          icon: const Icon(
+                                            Icons.list_alt_rounded,
                                           ),
-                                        );
-                                      },
-                                      icon: const Icon(Icons.list_alt_rounded),
-                                      label: const Text('Ver Seguimiento por Pedido'),
-                                    ),
-                                  ],
-                                ],
+                                          label: const Text(
+                                            'Ver Seguimiento por Pedido',
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
                               ),
-                            ),
-                          ),
+                            );
+                          },
                         ),
                       ),
       ),
     );
   }
 
-  Widget _buildKpiGrid(bool isWide) {
+  Widget _buildKpiGrid(BuildContext context, bool isWide, Color primary) {
     final cards = [
       _kpiCard(
+        context,
         'Total Transacciones',
         '${_data!['TotalTransaccionesHoy'] ?? 0}',
         Icons.receipt_long_rounded,
-        const Color(0xFF3B82F6),
+        AppColors.info,
       ),
       _kpiCard(
+        context,
         'Completados',
         '${_data!['TotalProcesosCompletosHoy'] ?? 0}',
         Icons.check_circle_rounded,
-        const Color(0xFF10B981),
+        AppColors.success,
       ),
       _kpiCard(
+        context,
         'Incompletos',
         '${_data!['TotalProcesosIncompletosHoy'] ?? 0}',
         Icons.pending_actions_rounded,
-        const Color(0xFFF59E0B),
+        AppColors.warning,
       ),
       _kpiCard(
+        context,
         '% Completados',
         '${_data!['PorcentajeCompletadosHoy'] ?? 0}%',
         Icons.pie_chart_rounded,
-        _primary,
+        primary,
       ),
     ];
 
-    if (isWide) {
-      return Row(
-        children: cards
-            .map((c) => Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: c,
-                  ),
-                ))
-            .toList(),
-      );
-    }
-
     return GridView.count(
-      crossAxisCount: 2,
+      crossAxisCount: isWide ? 4 : 2,
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
-      crossAxisSpacing: 10,
-      mainAxisSpacing: 10,
-      childAspectRatio: 1.45,
+      crossAxisSpacing: AppSpacing.sm,
+      mainAxisSpacing: AppSpacing.sm,
+      mainAxisExtent: 126,
       children: cards,
     );
   }
 
-  Widget _kpiCard(String title, String value, IconData icon, Color color) {
+  Widget _kpiCard(
+    BuildContext context,
+    String title,
+    String value,
+    IconData icon,
+    Color color,
+  ) {
+    final TextTheme textTheme = Theme.of(context).textTheme;
     return Card(
-      elevation: 0,
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: color.withValues(alpha: 0.2), width: 1.2),
-      ),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(AppSpacing.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -344,23 +314,25 @@ class _SeguimientoDetalladoScreenState extends State<SeguimientoDetalladoScreen>
                 Flexible(
                   child: Text(
                     title,
-                    style: TextStyle(
-                      color: _systemSlate.withValues(alpha: 0.8),
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13,
+                    style: textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w700,
                     ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                Icon(icon, color: color, size: 22),
+                Icon(icon, color: color, size: 20),
               ],
             ),
-            const SizedBox(height: 8),
-            Text(
-              value,
-              style: TextStyle(
-                fontSize: 30,
-                fontWeight: FontWeight.w900,
-                color: color,
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                value,
+                style: TextStyle(
+                  fontSize: 28,
+                  fontWeight: FontWeight.w900,
+                  color: color,
+                ),
               ),
             ),
           ],
@@ -369,155 +341,104 @@ class _SeguimientoDetalladoScreenState extends State<SeguimientoDetalladoScreen>
     );
   }
 
-  Widget _buildStageAveragesCard() {
+  Widget _buildStageAveragesCard(BuildContext context) {
     final bool isLocal = _source == 'local';
     final int muestras = (_data!['MuestrasPromedio'] as num?)?.toInt() ?? 0;
 
-    return Card(
-      elevation: 0,
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: _systemSlate.withValues(alpha: 0.12)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.schedule_rounded, color: Color(0xFF3B82F6)),
-                const SizedBox(width: 8),
-                const Text(
-                  'Promedio por Etapa',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Basado en $muestras procesos completos',
-              style: TextStyle(fontSize: 13, color: _systemSlate.withValues(alpha: 0.7)),
-            ),
-            const SizedBox(height: 16),
-            _metricRow(
-              isLocal ? 'Espera en Cola' : 'Pedido Móvil',
-              _formatTiempo(_data!['PromedioTiempoPedidoSeg']),
-            ),
-            _metricRow(
-              isLocal ? 'Atención en Mostrador' : 'Factura',
-              _formatTiempo(_data!['PromedioTiempoFacturaSeg']),
-            ),
-            if (!isLocal) ...[
-              _metricRow('Despacho', _formatTiempo(_data!['PromedioTiempoDespachoSeg'])),
-              _metricRow('Espera hacia Factura', _formatTiempo(_data!['PromedioEsperaFacturaSeg'])),
-              _metricRow('Espera hacia Despacho', _formatTiempo(_data!['PromedioEsperaDespachoSeg'])),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildTotalTimesCard() {
-    return Card(
-      elevation: 0,
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: _systemSlate.withValues(alpha: 0.12)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.speed_rounded, color: _systemTeal),
-                const SizedBox(width: 8),
-                const Text(
-                  'Tiempos Totales del Proceso',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Desde inicio hasta cierre del proceso',
-              style: TextStyle(fontSize: 13, color: _systemSlate.withValues(alpha: 0.7)),
-            ),
-            const SizedBox(height: 16),
-            _metricRow('Promedio Total', _formatTiempo(_data!['PromedioTiempoTotalSeg']),
-                highlightColor: _primary),
-            _metricRow('Tiempo Mínimo', _formatTiempo(_data!['TiempoMinimoTotalSeg']),
-                highlightColor: const Color(0xFF10B981)),
-            _metricRow('Tiempo Máximo', _formatTiempo(_data!['TiempoMaximoTotalSeg']),
-                highlightColor: const Color(0xFFEF4444)),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _metricRow(String label, String value, {Color? highlightColor}) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: _systemSlate.withValues(alpha: 0.1))),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return SectionCard(
+      title: 'Promedio por Etapa',
+      subtitle: 'Basado en $muestras procesos completos',
+      icon: Icons.schedule_rounded,
+      accentColor: AppColors.info,
+      child: Column(
         children: [
-          Text(
-            label,
-            style: const TextStyle(fontSize: 15, color: _systemSlate, fontWeight: FontWeight.w500),
+          _metricRow(
+            context,
+            isLocal ? 'Espera en Cola' : 'Pedido Móvil',
+            _formatTiempo(_data!['PromedioTiempoPedidoSeg']),
           ),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w800,
-              color: highlightColor ?? const Color(0xFF0F172A),
+          _metricRow(
+            context,
+            isLocal ? 'Atención en Mostrador' : 'Factura',
+            _formatTiempo(_data!['PromedioTiempoFacturaSeg']),
+          ),
+          if (!isLocal) ...[
+            _metricRow(
+              context,
+              'Despacho',
+              _formatTiempo(_data!['PromedioTiempoDespachoSeg']),
             ),
+            _metricRow(
+              context,
+              'Espera hacia Factura',
+              _formatTiempo(_data!['PromedioEsperaFacturaSeg']),
+            ),
+            _metricRow(
+              context,
+              'Espera hacia Despacho',
+              _formatTiempo(_data!['PromedioEsperaDespachoSeg']),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTotalTimesCard(BuildContext context, Color primary) {
+    return SectionCard(
+      title: 'Tiempos Totales del Proceso',
+      subtitle: 'Desde inicio hasta cierre del proceso',
+      icon: Icons.speed_rounded,
+      accentColor: AppColors.success,
+      child: Column(
+        children: [
+          _metricRow(
+            context,
+            'Promedio Total',
+            _formatTiempo(_data!['PromedioTiempoTotalSeg']),
+            highlightColor: primary,
+          ),
+          _metricRow(
+            context,
+            'Tiempo Mínimo',
+            _formatTiempo(_data!['TiempoMinimoTotalSeg']),
+            highlightColor: AppColors.success,
+          ),
+          _metricRow(
+            context,
+            'Tiempo Máximo',
+            _formatTiempo(_data!['TiempoMaximoTotalSeg']),
+            highlightColor: AppColors.error,
           ),
         ],
       ),
     );
   }
 
-  Widget _buildErrorState() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(Icons.error_outline_rounded, color: Color(0xFFEF4444), size: 56),
-            const SizedBox(height: 12),
-            Text(
-              _error ?? 'Error desconocido',
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: _systemSlate, fontSize: 15),
-            ),
-            const SizedBox(height: 16),
-            ElevatedButton.icon(
-              onPressed: _fetchData,
-              icon: const Icon(Icons.refresh_rounded),
-              label: const Text('Reintentar'),
-            ),
-          ],
-        ),
+  Widget _metricRow(
+    BuildContext context,
+    String label,
+    String value, {
+    Color? highlightColor,
+  }) {
+    final TextTheme textTheme = Theme.of(context).textTheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: AppColors.border)),
       ),
-    );
-  }
-
-  Widget _buildEmptyState() {
-    return const Center(
-      child: Text(
-        'No hay datos disponibles para la fecha seleccionada.',
-        style: TextStyle(color: _systemSlate, fontSize: 16),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label, style: textTheme.bodyMedium),
+          Text(
+            value,
+            style: textTheme.titleMedium?.copyWith(
+              color: highlightColor ?? AppColors.textPrimary,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ],
       ),
     );
   }

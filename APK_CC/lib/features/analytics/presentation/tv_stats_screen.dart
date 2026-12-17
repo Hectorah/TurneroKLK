@@ -3,14 +3,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../core/services/queue_manager.dart';
 import '../../../core/services/role_service.dart';
-import '../../../core/utils/responsive_utils.dart';
 import '../../../theme/app_colors.dart';
+import '../../../theme/app_theme.dart';
+import '../../../widgets/common/common_widgets.dart';
 import '../../../widgets/dynamic_store_logo.dart';
 import '../../role_selection/presentation/role_selection_screen.dart';
 
-/// Pantalla de Estadísticas en Vivo.
-/// Comparte la paleta clara, tarjetas blancas y color principal parametrizable
-/// del resto de las pantallas del sistema.
+/// Pantalla de Estadísticas en Vivo alineada al Sistema de Diseño Material 3.
 class TvStatsScreen extends StatefulWidget {
   final RoleService roleService;
   final QueueManager queueManager;
@@ -26,11 +25,6 @@ class TvStatsScreen extends StatefulWidget {
 }
 
 class _TvStatsScreenState extends State<TvStatsScreen> {
-  static const Color _systemSlate = Color(0xFF475569);
-  static const Color _systemTeal = Color(0xFF0D9488);
-  static const Color _systemAmber = Color(0xFFF59E0B);
-  static const Color _systemEmerald = Color(0xFF10B981);
-
   Timer? _tickTimer;
   Timer? _antiScreenSaverTimer;
   int _tiempoEnPantalla = 0;
@@ -114,11 +108,43 @@ class _TvStatsScreenState extends State<TvStatsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final bool isWide = context.isTabletOrTv;
-    final Color primary = AppColors.primary;
+    final Color primary = Theme.of(context).colorScheme.primary;
+    final TextTheme textTheme = Theme.of(context).textTheme;
 
     return Scaffold(
-      backgroundColor: AppColors.kioskBackground,
+      appBar: AppBar(
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded),
+          tooltip: 'Volver al inicio',
+          onPressed: _resetDeviceRole,
+        ),
+        title: GestureDetector(
+          onTap: _handleLogoTap,
+          child: Row(
+            children: [
+              const DynamicStoreLogo(height: 32, borderRadius: AppRadius.sm),
+              const SizedBox(width: AppSpacing.sm),
+              Flexible(
+                child: Text(
+                  'Estadísticas en Vivo',
+                  style: textTheme.titleLarge?.copyWith(color: primary),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: AppSpacing.md),
+            child: StatusBadge(
+              label: 'EN VIVO',
+              color: AppColors.success,
+              icon: Icons.circle,
+            ),
+          ),
+        ],
+      ),
       body: Stack(
         children: [
           SafeArea(
@@ -127,7 +153,15 @@ class _TvStatsScreenState extends State<TvStatsScreen> {
                   widget.queueManager.webSocketService.connectionStatusNotifier,
               builder: (context, isConnected, _) {
                 if (!isConnected) {
-                  return _buildDisconnectedView(context, primary);
+                  return EmptyStateWidget(
+                    icon: Icons.wifi_off_rounded,
+                    title: 'Conectando al servidor...',
+                    subtitle:
+                        'Servidor: ${widget.queueManager.webSocketService.getServerIp()}',
+                    actionLabel: 'Volver al menú',
+                    onAction: _resetDeviceRole,
+                    accentColor: AppColors.error,
+                  );
                 }
 
                 return ValueListenableBuilder<Map<String, dynamic>>(
@@ -156,86 +190,66 @@ class _TvStatsScreenState extends State<TvStatsScreen> {
                         if (pausado)
                           Container(
                             width: double.infinity,
-                            color: _systemAmber,
-                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            color: AppColors.warning,
+                            padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
                             child: const Text(
                               'SISTEMA EN PAUSA',
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 color: Colors.white,
                                 fontWeight: FontWeight.w900,
-                                fontSize: 16,
-                                letterSpacing: 1.5,
+                                fontSize: 15,
+                                letterSpacing: 1.2,
                               ),
                             ),
                           ),
-                        _buildHeader(context, primary),
                         Expanded(
-                          child: Padding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: isWide ? 28 : 14,
-                              vertical: 16,
-                            ),
-                            child: Center(
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(maxWidth: 1280),
-                                child: isWide
-                                    ? Column(
-                                        children: [
-                                          Expanded(
-                                            child: GridView.count(
-                                              crossAxisCount: 2,
-                                              crossAxisSpacing: 18,
-                                              mainAxisSpacing: 18,
-                                              childAspectRatio: 2.05,
-                                              children: _buildKpiCards(
-                                                primary,
-                                                turnoActual,
-                                                promedioEspera,
-                                                colaLength,
-                                                atendidosHoy,
-                                                atendidosHora,
-                                              ),
-                                            ),
-                                          ),
-                                          if (porHora.isNotEmpty) ...[
-                                            const SizedBox(height: 12),
-                                            _buildHourlyStrip(porHora, primary),
-                                          ],
+                          child: LayoutBuilder(
+                            builder: (context, constraints) {
+                              final bool isWide = constraints.maxWidth >= 680;
+                              final kpis = _buildKpiCards(
+                                context,
+                                primary,
+                                turnoActual,
+                                promedioEspera,
+                                colaLength,
+                                atendidosHoy,
+                                atendidosHora,
+                              );
+
+                              return SingleChildScrollView(
+                                padding: const EdgeInsets.all(AppSpacing.md),
+                                child: Center(
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(maxWidth: 1120),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                                      children: [
+                                        GridView.count(
+                                          shrinkWrap: true,
+                                          physics: const NeverScrollableScrollPhysics(),
+                                          crossAxisCount: isWide ? 2 : 1,
+                                          crossAxisSpacing: AppSpacing.md,
+                                          mainAxisSpacing: AppSpacing.md,
+                                          mainAxisExtent: isWide ? 210 : 176,
+                                          children: kpis,
+                                        ),
+                                        if (porHora.isNotEmpty) ...[
+                                          const SizedBox(height: AppSpacing.md),
+                                          _buildHourlyStrip(context, porHora, primary),
                                         ],
-                                      )
-                                    : ListView(
-                                        children: [
-                                          ..._buildKpiCards(
-                                            primary,
-                                            turnoActual,
-                                            promedioEspera,
-                                            colaLength,
-                                            atendidosHoy,
-                                            atendidosHora,
-                                          ).map(
-                                            (c) => Padding(
-                                              padding: const EdgeInsets.only(bottom: 12),
-                                              child: SizedBox(height: 175, child: c),
-                                            ),
-                                          ),
-                                          if (porHora.isNotEmpty)
-                                            _buildHourlyStrip(porHora, primary),
-                                        ],
-                                      ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: Text(
-                            'Actualización en tiempo real • Toca Inicio para volver',
-                            style: TextStyle(
-                              color: _systemSlate.withValues(alpha: 0.65),
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                            ),
+                                        const SizedBox(height: AppSpacing.md),
+                                        Text(
+                                          'Actualización automática en tiempo real',
+                                          textAlign: TextAlign.center,
+                                          style: textTheme.bodySmall,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
                           ),
                         ),
                       ],
@@ -258,95 +272,8 @@ class _TvStatsScreenState extends State<TvStatsScreen> {
     );
   }
 
-  Widget _buildHeader(BuildContext context, Color primary) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-      child: Row(
-        children: [
-          InkWell(
-            onTap: _resetDeviceRole,
-            borderRadius: BorderRadius.circular(10),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: _systemSlate.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.arrow_back_rounded, color: _systemSlate, size: 18),
-                  SizedBox(width: 6),
-                  Text(
-                    'Inicio',
-                    style: TextStyle(
-                      color: _systemSlate,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const Spacer(),
-          GestureDetector(
-            onTap: _handleLogoTap,
-            child: Row(
-              children: [
-                const DynamicStoreLogo(height: 36, borderRadius: 6),
-                const SizedBox(width: 10),
-                Icon(Icons.trending_up_rounded, color: primary, size: 26),
-                const SizedBox(width: 8),
-                Text(
-                  'Estadísticas en Vivo',
-                  style: TextStyle(
-                    color: primary,
-                    fontSize: context.isTabletOrTv ? 22 : 17,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const Spacer(),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: _systemEmerald.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: _systemEmerald.withValues(alpha: 0.35)),
-            ),
-            child: const Row(
-              children: [
-                Icon(Icons.circle, color: _systemEmerald, size: 9),
-                SizedBox(width: 6),
-                Text(
-                  'EN VIVO',
-                  style: TextStyle(
-                    color: Color(0xFF059669),
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   List<Widget> _buildKpiCards(
+    BuildContext context,
     Color primary,
     Map<String, dynamic>? turnoActual,
     int promedioEspera,
@@ -360,7 +287,7 @@ class _TvStatsScreenState extends State<TvStatsScreen> {
     final String mostrador = turnoActual?['mostrador']?.toString() ?? '';
 
     return [
-      _buildStatCard(
+      _StatKpiCard(
         icon: Icons.timer_rounded,
         color: primary,
         label: 'TIEMPO ATENCIÓN ACTUAL',
@@ -370,24 +297,24 @@ class _TvStatsScreenState extends State<TvStatsScreen> {
             : 'Sin turno activo en atención',
         monospace: true,
       ),
-      _buildStatCard(
+      _StatKpiCard(
         icon: Icons.schedule_rounded,
-        color: _systemTeal,
+        color: AppColors.info,
         label: 'ESPERA PROMEDIO',
         value: promedioEspera > 0 ? _formatMinSec(promedioEspera) : '--:--',
         subtitle: 'Promedio por cliente hoy',
         monospace: true,
       ),
-      _buildStatCard(
+      _StatKpiCard(
         icon: Icons.groups_rounded,
-        color: _systemAmber,
+        color: AppColors.warning,
         label: 'EN COLA AHORA',
         value: colaLength.toString(),
         subtitle: 'Clientes esperando turno',
       ),
-      _buildStatCard(
+      _StatKpiCard(
         icon: Icons.check_circle_rounded,
-        color: _systemEmerald,
+        color: AppColors.success,
         label: 'ATENDIDOS HOY',
         value: atendidosHoy.toString(),
         subtitle: 'Esta hora: $atendidosHora turnos',
@@ -395,161 +322,105 @@ class _TvStatsScreenState extends State<TvStatsScreen> {
     ];
   }
 
-  Widget _buildStatCard({
-    required IconData icon,
-    required Color color,
-    required String label,
-    required String value,
-    required String subtitle,
-    bool monospace = false,
-  }) {
-    return Card(
-      elevation: 0,
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: color.withValues(alpha: 0.2), width: 1.5),
+  Widget _buildHourlyStrip(
+    BuildContext context,
+    Map<String, dynamic> porHora,
+    Color primary,
+  ) {
+    final entries = porHora.entries.toList()
+      ..sort((a, b) =>
+          (int.tryParse(a.key) ?? 0).compareTo(int.tryParse(b.key) ?? 0));
+
+    return SectionCard(
+      title: 'Distribución por Hora',
+      icon: Icons.schedule_rounded,
+      accentColor: primary,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: entries
+              .map((e) => Padding(
+                    padding: const EdgeInsets.only(right: AppSpacing.xs),
+                    child: StatusBadge(
+                      label: '${e.key.padLeft(2, '0')}h: ${e.value}',
+                      color: primary,
+                    ),
+                  ))
+              .toList(),
+        ),
       ),
+    );
+  }
+}
+
+class _StatKpiCard extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final String label;
+  final String value;
+  final String subtitle;
+  final bool monospace;
+
+  const _StatKpiCard({
+    required this.icon,
+    required this.color,
+    required this.label,
+    required this.value,
+    required this.subtitle,
+    this.monospace = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final TextTheme textTheme = Theme.of(context).textTheme;
+
+    return Card(
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        padding: const EdgeInsets.all(AppSpacing.md),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              padding: const EdgeInsets.all(10),
+              padding: const EdgeInsets.all(AppSpacing.xs + 2),
               decoration: BoxDecoration(
                 color: color.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(AppRadius.md),
               ),
-              child: Icon(icon, color: color, size: 30),
+              child: Icon(icon, color: color, size: 28),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.xs),
             Text(
               label,
-              style: TextStyle(
-                color: _systemSlate.withValues(alpha: 0.75),
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 1.0,
+              style: textTheme.bodySmall?.copyWith(
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.8,
               ),
               textAlign: TextAlign.center,
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: AppSpacing.xxs),
             FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(
                 value,
                 style: TextStyle(
                   color: color,
-                  fontSize: 50,
+                  fontSize: 44,
                   fontWeight: FontWeight.w900,
                   fontFamily: monospace ? 'monospace' : null,
                   height: 1.05,
                 ),
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: AppSpacing.xxs),
             Text(
               subtitle,
-              style: TextStyle(
-                color: _systemSlate.withValues(alpha: 0.7),
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-              ),
+              style: textTheme.bodySmall,
               textAlign: TextAlign.center,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildHourlyStrip(Map<String, dynamic> porHora, Color primary) {
-    final entries = porHora.entries.toList()
-      ..sort((a, b) =>
-          (int.tryParse(a.key) ?? 0).compareTo(int.tryParse(b.key) ?? 0));
-
-    return Card(
-      elevation: 0,
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: _systemSlate.withValues(alpha: 0.14)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              Text(
-                'Atendidos por hora: ',
-                style: TextStyle(
-                  color: _systemSlate,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13,
-                ),
-              ),
-              const SizedBox(width: 8),
-              ...entries.map(
-                (e) => Container(
-                  margin: const EdgeInsets.only(right: 8),
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: primary.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: primary.withValues(alpha: 0.2)),
-                  ),
-                  child: Text(
-                    '${e.key.padLeft(2, '0')}h: ${e.value}',
-                    style: TextStyle(
-                      color: primary,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDisconnectedView(BuildContext context, Color primary) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const Icon(Icons.wifi_off_rounded, color: Color(0xFFEF4444), size: 68),
-          const SizedBox(height: 16),
-          const Text(
-            'Conectando al servidor...',
-            style: TextStyle(
-              color: Color(0xFF0F172A),
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Servidor: ${widget.queueManager.webSocketService.getServerIp()}',
-            style: const TextStyle(color: _systemSlate, fontSize: 15),
-          ),
-          const SizedBox(height: 24),
-          ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: primary,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: _resetDeviceRole,
-            icon: const Icon(Icons.arrow_back_rounded),
-            label: const Text('Volver al menú'),
-          ),
-        ],
       ),
     );
   }

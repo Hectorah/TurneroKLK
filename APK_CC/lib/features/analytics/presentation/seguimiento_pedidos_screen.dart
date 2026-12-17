@@ -2,13 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../core/services/queue_manager.dart';
 import '../../../core/services/role_service.dart';
-import '../../../core/utils/responsive_utils.dart';
 import '../../../theme/app_colors.dart';
+import '../../../theme/app_theme.dart';
+import '../../../widgets/common/common_widgets.dart';
 import '../../role_selection/presentation/role_selection_screen.dart';
 import 'seguimiento_detallado_screen.dart';
 
-/// Pantalla de Seguimiento por Pedido/Turno (migrada de Turnero/SeguimientoPedidos.jsx).
-/// Adaptativa: tabla completa en Web/Tablet y tarjetas detalladas en móvil/APK.
+/// Pantalla de Seguimiento por Pedido/Turno (Material 3, responsiva Web/APK).
 class SeguimientoPedidosScreen extends StatefulWidget {
   final RoleService roleService;
   final QueueManager queueManager;
@@ -25,11 +25,6 @@ class SeguimientoPedidosScreen extends StatefulWidget {
 }
 
 class _SeguimientoPedidosScreenState extends State<SeguimientoPedidosScreen> {
-  static const Color _systemStone = Color(0xFFF5F5F4);
-  static const Color _systemSlate = Color(0xFF475569);
-  static const Color _systemTeal = Color(0xFF0D9488);
-  Color get _primary => AppColors.primary;
-
   DateTime _selectedDate = DateTime.now();
   List<Map<String, dynamic>> _data = [];
   String _source = 'local';
@@ -54,7 +49,8 @@ class _SeguimientoPedidosScreenState extends State<SeguimientoPedidosScreen> {
     });
 
     try {
-      final res = await widget.queueManager.fetchSeguimientoPedidos(_formattedDate);
+      final res =
+          await widget.queueManager.fetchSeguimientoPedidos(_formattedDate);
       final List<dynamic> rows = res['data'] as List<dynamic>? ?? [];
       if (!mounted) return;
       setState(() {
@@ -129,9 +125,10 @@ class _SeguimientoPedidosScreenState extends State<SeguimientoPedidosScreen> {
         final q = _searchQuery.trim().toLowerCase();
         final nombre = (item['NomCliente'] ?? '').toString().toLowerCase();
         final cod = (item['CodCliente'] ?? '').toString().toLowerCase();
-        final vend = (item['NombreVendedorPOS'] ?? item['NombreVendedorSAP'] ?? '')
-            .toString()
-            .toLowerCase();
+        final vend =
+            (item['NombreVendedorPOS'] ?? item['NombreVendedorSAP'] ?? '')
+                .toString()
+                .toLowerCase();
         return nombre.contains(q) || cod.contains(q) || vend.contains(q);
       }
       return true;
@@ -140,7 +137,8 @@ class _SeguimientoPedidosScreenState extends State<SeguimientoPedidosScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final bool isWide = context.isTabletOrTv;
+    final Color primary = Theme.of(context).colorScheme.primary;
+    final TextTheme textTheme = Theme.of(context).textTheme;
     final bool canViewResumen = widget
         .queueManager.systemConfigNotifier.value.screens.seguimientoDetallado;
 
@@ -151,113 +149,104 @@ class _SeguimientoPedidosScreenState extends State<SeguimientoPedidosScreen> {
     final filtered = _filteredData;
 
     return Scaffold(
-      backgroundColor: _systemStone,
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 1,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded, color: _systemSlate),
+          icon: const Icon(Icons.arrow_back_rounded),
           onPressed: _backToHome,
           tooltip: 'Volver al menú',
         ),
         title: Row(
           children: [
-            const Icon(Icons.assignment_rounded, color: Color(0xFF3B82F6)),
-            const SizedBox(width: 8),
             Flexible(
               child: Text(
                 'Seguimiento por Pedido',
-                style: TextStyle(
-                  color: _primary,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 18,
-                ),
+                style: textTheme.titleLarge?.copyWith(color: primary),
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: _source == 'sql'
-                    ? _systemTeal.withValues(alpha: 0.12)
-                    : _primary.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Text(
-                _source == 'sql' ? 'SQL Server' : 'Local',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                  color: _source == 'sql' ? _systemTeal : _primary,
-                ),
-              ),
+            const SizedBox(width: AppSpacing.xs),
+            StatusBadge(
+              label: _source == 'sql' ? 'SQL' : 'Local',
+              color: _source == 'sql' ? AppColors.success : primary,
             ),
           ],
         ),
         actions: [
           TextButton.icon(
             onPressed: _pickDate,
-            icon: Icon(Icons.calendar_today_rounded, size: 16, color: _primary),
-            label: Text(
-              _formattedDate,
-              style: const TextStyle(color: _systemSlate, fontWeight: FontWeight.w600),
-            ),
+            icon: Icon(Icons.calendar_today_rounded, size: 16, color: primary),
+            label: Text(_formattedDate),
           ),
           IconButton(
             onPressed: _fetchData,
-            icon: const Icon(Icons.refresh_rounded, color: _systemSlate),
+            icon: const Icon(Icons.refresh_rounded),
             tooltip: 'Actualizar',
           ),
-          if (canViewResumen && isWide)
-            Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _primary,
-                  foregroundColor: Colors.white,
-                ),
-                onPressed: () {
-                  Navigator.of(context).pushReplacement(
-                    MaterialPageRoute(
-                      builder: (_) => SeguimientoDetalladoScreen(
-                        roleService: widget.roleService,
-                        queueManager: widget.queueManager,
-                      ),
+          if (canViewResumen)
+            IconButton(
+              tooltip: 'Ver resumen detallado',
+              onPressed: () {
+                Navigator.of(context).pushReplacement(
+                  MaterialPageRoute(
+                    builder: (_) => SeguimientoDetalladoScreen(
+                      roleService: widget.roleService,
+                      queueManager: widget.queueManager,
                     ),
-                  );
-                },
-                icon: const Icon(Icons.bar_chart_rounded, size: 18),
-                label: const Text('Resumen'),
-              ),
+                  ),
+                );
+              },
+              icon: Icon(Icons.bar_chart_rounded, color: primary),
             ),
         ],
       ),
       body: SafeArea(
-        child: Padding(
-          padding: EdgeInsets.all(isWide ? 20 : 12),
-          child: Column(
-            children: [
-              _buildFilterBar(totalCount, completosCount, incompletosCount, isWide),
-              const SizedBox(height: 12),
-              Expanded(
-                child: _loading
-                    ? const Center(child: CircularProgressIndicator())
-                    : _error != null
-                        ? Center(child: Text(_error!, style: const TextStyle(color: Colors.red)))
-                        : filtered.isEmpty
-                            ? const Center(
-                                child: Text(
-                                  'No hay registros que coincidan con el filtro.',
-                                  style: TextStyle(color: _systemSlate, fontSize: 15),
-                                ),
-                              )
-                            : isWide
-                                ? _buildDesktopTable(filtered)
-                                : _buildMobileList(filtered),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final bool isWide = constraints.maxWidth >= 720;
+
+            return Padding(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1200),
+                  child: Column(
+                    children: [
+                      _buildFilterBar(
+                        totalCount,
+                        completosCount,
+                        incompletosCount,
+                        isWide,
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      Expanded(
+                        child: _loading
+                            ? const Center(child: CircularProgressIndicator())
+                            : _error != null
+                                ? EmptyStateWidget(
+                                    icon: Icons.error_outline_rounded,
+                                    title: 'Error cargando pedidos',
+                                    subtitle: _error!,
+                                    actionLabel: 'Reintentar',
+                                    onAction: _fetchData,
+                                    accentColor: AppColors.error,
+                                  )
+                                : filtered.isEmpty
+                                    ? const EmptyStateWidget(
+                                        icon: Icons.assignment_outlined,
+                                        title: 'Sin registros',
+                                        subtitle:
+                                            'No hay pedidos que coincidan con el filtro o la fecha seleccionada.',
+                                      )
+                                    : isWide
+                                        ? _buildDesktopTable(filtered, primary)
+                                        : _buildMobileList(filtered, primary),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-            ],
-          ),
+            );
+          },
         ),
       ),
     );
@@ -270,28 +259,22 @@ class _SeguimientoPedidosScreenState extends State<SeguimientoPedidosScreen> {
     bool isWide,
   ) {
     final chips = Wrap(
-      spacing: 8,
-      runSpacing: 8,
+      spacing: AppSpacing.xs,
+      runSpacing: AppSpacing.xs,
       children: [
-        _filterChip('TODOS', 'Todos ($total)', const Color(0xFF3B82F6)),
-        _filterChip('COMPLETOS', 'Completos ($completos)', const Color(0xFF10B981)),
-        _filterChip('INCOMPLETOS', 'Incompletos ($incompletos)', const Color(0xFFF59E0B)),
+        _filterChip('TODOS', 'Todos ($total)', AppColors.info),
+        _filterChip('COMPLETOS', 'Completos ($completos)', AppColors.success),
+        _filterChip('INCOMPLETOS', 'Incompletos ($incompletos)', AppColors.warning),
       ],
     );
 
     final searchBox = SizedBox(
-      width: isWide ? 280 : double.infinity,
-      child: TextField(
-        decoration: InputDecoration(
+      width: isWide ? 300 : double.infinity,
+      child: TextFormField(
+        decoration: const InputDecoration(
           hintText: 'Buscar cliente, cédula o vendedor...',
-          prefixIcon: const Icon(Icons.search_rounded, size: 20),
-          filled: true,
-          fillColor: Colors.white,
+          prefixIcon: Icon(Icons.search_rounded, size: 20),
           isDense: true,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(10),
-            borderSide: BorderSide(color: _systemSlate.withValues(alpha: 0.2)),
-          ),
         ),
         onChanged: (v) => setState(() => _searchQuery = v),
       ),
@@ -308,7 +291,7 @@ class _SeguimientoPedidosScreenState extends State<SeguimientoPedidosScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         chips,
-        const SizedBox(height: 10),
+        const SizedBox(height: AppSpacing.sm),
         searchBox,
       ],
     );
@@ -320,47 +303,43 @@ class _SeguimientoPedidosScreenState extends State<SeguimientoPedidosScreen> {
       label: Text(
         label,
         style: TextStyle(
-          color: selected ? Colors.white : _systemSlate,
-          fontWeight: FontWeight.w600,
+          color: selected ? Colors.white : AppColors.textPrimary,
+          fontWeight: FontWeight.w700,
         ),
       ),
       selected: selected,
       selectedColor: color,
-      backgroundColor: Colors.white,
       onSelected: (_) => setState(() => _filtro = key),
     );
   }
 
-  Widget _buildDesktopTable(List<Map<String, dynamic>> items) {
+  Widget _buildDesktopTable(List<Map<String, dynamic>> items, Color primary) {
     return Card(
-      elevation: 0,
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: _systemSlate.withValues(alpha: 0.12)),
-      ),
+      clipBehavior: Clip.antiAlias,
       child: SingleChildScrollView(
         scrollDirection: Axis.vertical,
         child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: DataTable(
-            headingRowColor: WidgetStateProperty.all(const Color(0xFFF8FAFC)),
+            headingRowColor: WidgetStateProperty.all(AppColors.background),
             columns: const [
-              DataColumn(label: Text('Cliente', style: TextStyle(fontWeight: FontWeight.bold))),
-              DataColumn(label: Text('Cédula / RIF', style: TextStyle(fontWeight: FontWeight.bold))),
-              DataColumn(label: Text('Vendedor / Mostrador', style: TextStyle(fontWeight: FontWeight.bold))),
-              DataColumn(label: Text('Ticket', style: TextStyle(fontWeight: FontWeight.bold))),
-              DataColumn(label: Text('Pedido', style: TextStyle(fontWeight: FontWeight.bold))),
-              DataColumn(label: Text('Factura', style: TextStyle(fontWeight: FontWeight.bold))),
-              DataColumn(label: Text('Despacho', style: TextStyle(fontWeight: FontWeight.bold))),
-              DataColumn(label: Text('Estado', style: TextStyle(fontWeight: FontWeight.bold))),
-              DataColumn(label: Text('Tiempo Total', style: TextStyle(fontWeight: FontWeight.bold))),
+              DataColumn(label: Text('Cliente', style: TextStyle(fontWeight: FontWeight.w800))),
+              DataColumn(label: Text('Cédula / RIF', style: TextStyle(fontWeight: FontWeight.w800))),
+              DataColumn(label: Text('Vendedor / Mostrador', style: TextStyle(fontWeight: FontWeight.w800))),
+              DataColumn(label: Text('Ticket', style: TextStyle(fontWeight: FontWeight.w800))),
+              DataColumn(label: Text('Pedido', style: TextStyle(fontWeight: FontWeight.w800))),
+              DataColumn(label: Text('Factura', style: TextStyle(fontWeight: FontWeight.w800))),
+              DataColumn(label: Text('Despacho', style: TextStyle(fontWeight: FontWeight.w800))),
+              DataColumn(label: Text('Estado', style: TextStyle(fontWeight: FontWeight.w800))),
+              DataColumn(label: Text('Total', style: TextStyle(fontWeight: FontWeight.w800))),
             ],
             rows: items.map((row) {
               final bool completo = row['EstadoProceso'] == 'Proceso Completo';
               return DataRow(cells: [
-                DataCell(Text(row['NomCliente']?.toString() ?? 'CLIENTE',
-                    style: const TextStyle(fontWeight: FontWeight.w600))),
+                DataCell(Text(
+                  row['NomCliente']?.toString() ?? 'CLIENTE',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                )),
                 DataCell(Text(row['CodCliente']?.toString() ?? '--')),
                 DataCell(Text(row['NombreVendedorPOS']?.toString() ??
                     row['NombreVendedorSAP']?.toString() ??
@@ -369,26 +348,13 @@ class _SeguimientoPedidosScreenState extends State<SeguimientoPedidosScreen> {
                 DataCell(Text(_formatTiempo(row['TiempoPedidoSeg']))),
                 DataCell(Text(_formatTiempo(row['TiempoFacturaSeg']))),
                 DataCell(Text(_formatTiempo(row['TiempoDespachoSeg']))),
-                DataCell(Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: completo
-                        ? const Color(0xFF10B981).withValues(alpha: 0.12)
-                        : const Color(0xFFF59E0B).withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    row['EstadoProceso']?.toString() ?? '--',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: completo ? const Color(0xFF059669) : const Color(0xFFD97706),
-                    ),
-                  ),
+                DataCell(StatusBadge(
+                  label: row['EstadoProceso']?.toString() ?? '--',
+                  color: completo ? AppColors.success : AppColors.warning,
                 )),
                 DataCell(Text(
                   _formatTiempo(row['TiempoTotalProcesoSeg']),
-                  style: TextStyle(fontWeight: FontWeight.bold, color: _primary),
+                  style: TextStyle(fontWeight: FontWeight.w800, color: primary),
                 )),
               ]);
             }).toList(),
@@ -398,67 +364,55 @@ class _SeguimientoPedidosScreenState extends State<SeguimientoPedidosScreen> {
     );
   }
 
-  Widget _buildMobileList(List<Map<String, dynamic>> items) {
-    return ListView.builder(
+  Widget _buildMobileList(List<Map<String, dynamic>> items, Color primary) {
+    final TextTheme textTheme = Theme.of(context).textTheme;
+    return ListView.separated(
       itemCount: items.length,
+      separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
       itemBuilder: (context, index) {
         final row = items[index];
         final bool completo = row['EstadoProceso'] == 'Proceso Completo';
         return Card(
-          elevation: 0,
-          color: Colors.white,
-          margin: const EdgeInsets.only(bottom: 10),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-            side: BorderSide(color: _systemSlate.withValues(alpha: 0.12)),
-          ),
           child: Padding(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(AppSpacing.md),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Expanded(
                       child: Text(
                         row['NomCliente']?.toString() ?? 'CLIENTE',
-                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                        style: textTheme.titleMedium,
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: completo
-                            ? const Color(0xFF10B981).withValues(alpha: 0.12)
-                            : const Color(0xFFF59E0B).withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        row['EstadoProceso']?.toString() ?? '--',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          color: completo ? const Color(0xFF059669) : const Color(0xFFD97706),
-                        ),
-                      ),
+                    const SizedBox(width: AppSpacing.xs),
+                    StatusBadge(
+                      label: row['EstadoProceso']?.toString() ?? '--',
+                      color: completo ? AppColors.success : AppColors.warning,
                     ),
                   ],
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: AppSpacing.xs),
                 Text(
                   'Cédula/RIF: ${row['CodCliente'] ?? '--'}  •  Vendedor: ${row['NombreVendedorPOS'] ?? row['NombreVendedorSAP'] ?? '--'}',
-                  style: TextStyle(fontSize: 12, color: _systemSlate.withValues(alpha: 0.8)),
+                  style: textTheme.bodySmall,
                 ),
-                const SizedBox(height: 10),
+                const Divider(height: AppSpacing.md),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    _miniTag('Pedido', _formatTiempo(row['TiempoPedidoSeg'])),
-                    _miniTag('Factura', _formatTiempo(row['TiempoFacturaSeg'])),
-                    _miniTag('Despacho', _formatTiempo(row['TiempoDespachoSeg'])),
-                    _miniTag('Total', _formatTiempo(row['TiempoTotalProcesoSeg']), highlight: true),
+                    _miniTag(context, 'Pedido', _formatTiempo(row['TiempoPedidoSeg']), primary),
+                    _miniTag(context, 'Factura', _formatTiempo(row['TiempoFacturaSeg']), primary),
+                    _miniTag(context, 'Despacho', _formatTiempo(row['TiempoDespachoSeg']), primary),
+                    _miniTag(
+                      context,
+                      'Total',
+                      _formatTiempo(row['TiempoTotalProcesoSeg']),
+                      primary,
+                      highlight: true,
+                    ),
                   ],
                 ),
               ],
@@ -469,17 +423,23 @@ class _SeguimientoPedidosScreenState extends State<SeguimientoPedidosScreen> {
     );
   }
 
-  Widget _miniTag(String label, String value, {bool highlight = false}) {
+  Widget _miniTag(
+    BuildContext context,
+    String label,
+    String value,
+    Color primary, {
+    bool highlight = false,
+  }) {
+    final TextTheme textTheme = Theme.of(context).textTheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: TextStyle(fontSize: 11, color: _systemSlate.withValues(alpha: 0.7))),
+        Text(label, style: textTheme.bodySmall),
         Text(
           value,
-          style: TextStyle(
-            fontSize: 13,
+          style: textTheme.bodyLarge?.copyWith(
             fontWeight: FontWeight.w800,
-            color: highlight ? _primary : const Color(0xFF0F172A),
+            color: highlight ? primary : AppColors.textPrimary,
           ),
         ),
       ],

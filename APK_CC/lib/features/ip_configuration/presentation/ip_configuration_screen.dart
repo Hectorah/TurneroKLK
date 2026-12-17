@@ -5,11 +5,13 @@ import '../../../core/services/role_service.dart';
 import '../../../core/services/websocket_service.dart';
 import '../../../core/utils/responsive_utils.dart';
 import '../../../theme/app_colors.dart';
+import '../../../theme/app_theme.dart';
+import '../../../widgets/common/common_widgets.dart';
 import '../../../widgets/dynamic_store_logo.dart';
 import '../../role_selection/presentation/role_selection_screen.dart';
 
-/// Pantalla para configurar la IP del servidor WebSocket local
-/// Optimizada para Android TV con control remoto
+/// Pantalla para configurar la IP del servidor WebSocket local.
+/// Responsiva, accesible (WCAG AA) y con validación de formulario.
 class IpConfigurationScreen extends StatefulWidget {
   final RoleService roleService;
   final QueueManager queueManager;
@@ -25,14 +27,15 @@ class IpConfigurationScreen extends StatefulWidget {
 }
 
 class _IpConfigurationScreenState extends State<IpConfigurationScreen> {
+  final _formKey = GlobalKey<FormState>();
   final TextEditingController _ipController = TextEditingController();
   final TextEditingController _portController = TextEditingController();
   final WebSocketService _webSocketService = WebSocketService.instance;
+
   bool _isConnecting = false;
   String _connectionError = '';
   String _connectionStatus = '';
-  
-  // FocusNodes simplificados
+
   final FocusNode _ipFocusNode = FocusNode();
   final FocusNode _portFocusNode = FocusNode();
   final FocusNode _connectButtonFocusNode = FocusNode();
@@ -42,18 +45,16 @@ class _IpConfigurationScreenState extends State<IpConfigurationScreen> {
     super.initState();
     _portController.text = '8005';
     _ipController.text = '192.168.1.';
-    
+
     if (!_webSocketService.isInitialized) {
       _webSocketService.initialize(
         queueManager: widget.queueManager,
         prefs: widget.roleService.prefs,
       );
     }
-    
-    // Enfocar automáticamente el primer campo
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _ipFocusNode.requestFocus();
-      // Forzar apertura del teclado
       SystemChannels.textInput.invokeMethod('TextInput.show');
     });
   }
@@ -70,30 +71,21 @@ class _IpConfigurationScreenState extends State<IpConfigurationScreen> {
 
   Future<void> _connectToServer() async {
     if (_isConnecting) return;
-    
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+
     final ip = _ipController.text.trim();
     final port = _portController.text.trim();
-    
-    if (ip.isEmpty) {
-      setState(() => _connectionError = 'Por favor ingresa la IP del servidor');
-      return;
-    }
-    
-    if (port.isEmpty) {
-      setState(() => _connectionError = 'Por favor ingresa el puerto del servidor');
-      return;
-    }
-    
+
     setState(() {
       _isConnecting = true;
       _connectionError = '';
-      _connectionStatus = 'Conectando...';
+      _connectionStatus = 'Estableciendo conexión con $ip:$port...';
     });
-    
+
     final success = await _webSocketService.connect(ip, port);
-    
+
     if (success) {
-      await Future.delayed(const Duration(seconds: 1));
+      await Future.delayed(const Duration(milliseconds: 600));
       if (mounted) {
         Navigator.of(context).pushReplacement(
           MaterialPageRoute(
@@ -105,175 +97,200 @@ class _IpConfigurationScreenState extends State<IpConfigurationScreen> {
         );
       }
     } else {
+      if (!mounted) return;
       setState(() {
         _isConnecting = false;
-        _connectionStatus = 'Error de conexión';
+        _connectionStatus = '';
+        _connectionError = 'No se pudo conectar al servidor. Verifica la IP, el puerto y la red Wi-Fi.';
       });
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final bool isTv = context.isTabletOrTv;
-    final double padding = isTv ? context.wp(5) : context.wp(6);
-    final double logoHeight = isTv ? context.hp(8.5) : context.hp(6.5);
+    final TextTheme textTheme = Theme.of(context).textTheme;
+    final Color primary = Theme.of(context).colorScheme.primary;
+    final bool isWide = context.isTabletOrTv;
 
     return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Colors.white, Color(0xFFECEFF1)],
-          ),
-        ),
-        child: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: EdgeInsets.all(padding),
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: EdgeInsets.all(isWide ? AppSpacing.xl : AppSpacing.md),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // Logos
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      DynamicStoreLogo(height: logoHeight, borderRadius: 8),
-                      SizedBox(width: context.wp(4)),
+                      const DynamicStoreLogo(height: 56, borderRadius: AppRadius.sm),
+                      const SizedBox(width: AppSpacing.md),
                       Container(
-                        height: logoHeight,
-                        width: logoHeight * 1.25,
+                        height: 56,
+                        width: 72,
+                        padding: const EdgeInsets.all(AppSpacing.xs),
                         decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(8),
-                          boxShadow: const [
-                            BoxShadow(color: Colors.black12, blurRadius: 6, offset: Offset(0, 2)),
-                          ],
+                          color: AppColors.surface,
+                          borderRadius: BorderRadius.circular(AppRadius.sm),
+                          border: Border.all(color: AppColors.border),
                         ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: Image.asset(
-                            'assets/logos/logo_klk.png',
-                            fit: BoxFit.contain,
+                        child: Image.asset(
+                          'assets/logos/logo_klk.png',
+                          fit: BoxFit.contain,
+                          errorBuilder: (_, _, _) => Icon(
+                            Icons.business_rounded,
+                            color: primary,
                           ),
                         ),
                       ),
                     ],
                   ),
-                  SizedBox(height: context.hp(2.5)),
-                  
-                  // Título
+                  const SizedBox(height: AppSpacing.lg),
                   Text(
-                    'CONFIGURACIÓN DE RED',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: isTv ? 30 : 25,
-                      fontWeight: FontWeight.w900,
-                      color: AppColors.primary,
-                      letterSpacing: 1.5,
-                    ),
-                  ),
-                  SizedBox(height: context.hp(1)),
-                  Text(
-                    'Ingresa la IP del servidor local para sincronizar dispositivos',
-                    style: TextStyle(
-                      fontSize: isTv ? 17 : 15.5,
-                      color: AppColors.kioskTextSecondary,
-                      fontWeight: FontWeight.w500,
-                    ),
+                    'Configuración de Red',
+                    style: textTheme.headlineMedium?.copyWith(color: primary),
                     textAlign: TextAlign.center,
                   ),
-                  SizedBox(height: context.hp(3)),
-
-                  // Tarjeta de configuración
-                  Card(
-                    elevation: 3,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(context.sp(2.5)),
-                      side: BorderSide(color: AppColors.kioskCardBorder, width: 1),
-                    ),
-                    child: Padding(
-                      padding: EdgeInsets.all(context.sp(3)),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    'Ingresa la IP y el puerto del servidor local para sincronizar los dispositivos.',
+                    style: textTheme.bodyMedium,
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  SectionCard(
+                    title: 'Conexión al Servidor',
+                    subtitle: 'Comunicación en tiempo real por WebSocket',
+                    icon: Icons.lan_rounded,
+                    child: Form(
+                      key: _formKey,
                       child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          // Campo IP
-                          TextField(
+                          TextFormField(
                             controller: _ipController,
                             focusNode: _ipFocusNode,
                             autofocus: true,
-                            decoration: InputDecoration(
-                              labelText: 'IP del Servidor',
+                            decoration: const InputDecoration(
+                              labelText: 'Dirección IP del Servidor',
                               hintText: 'Ej: 192.168.1.10',
-                              prefixIcon: Icon(Icons.computer, color: AppColors.primary),
-                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                              focusedBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                                borderSide: BorderSide(color: AppColors.primary, width: 2),
-                              ),
+                              prefixIcon: Icon(Icons.dns_rounded),
                             ),
                             keyboardType: TextInputType.number,
-                            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9\.]'))],
+                            inputFormatters: [
+                              FilteringTextInputFormatter.allow(RegExp(r'[0-9\.]')),
+                            ],
                             textInputAction: TextInputAction.next,
-                            onSubmitted: (_) => _portFocusNode.requestFocus(),
+                            validator: (val) {
+                              if (val == null || val.trim().isEmpty) {
+                                return 'Ingresa la IP del servidor';
+                              }
+                              return null;
+                            },
+                            onFieldSubmitted: (_) => _portFocusNode.requestFocus(),
                           ),
-                          SizedBox(height: context.hp(1.5)),
-
-                          // Campo Puerto
-                          TextField(
+                          const SizedBox(height: AppSpacing.md),
+                          TextFormField(
                             controller: _portController,
                             focusNode: _portFocusNode,
-                            decoration: InputDecoration(
+                            decoration: const InputDecoration(
                               labelText: 'Puerto',
                               hintText: 'Ej: 8005',
-                              prefixIcon: Icon(Icons.numbers, color: AppColors.primary),
-                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                              focusedBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                                borderSide: BorderSide(color: AppColors.primary, width: 2),
-                              ),
+                              prefixIcon: Icon(Icons.settings_ethernet_rounded),
                             ),
                             keyboardType: TextInputType.number,
                             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                             textInputAction: TextInputAction.done,
-                            onSubmitted: (_) => _connectButtonFocusNode.requestFocus(),
+                            validator: (val) {
+                              final p = int.tryParse(val?.trim() ?? '');
+                              if (p == null || p < 1 || p > 65535) {
+                                return 'Ingresa un puerto válido (1-65535)';
+                              }
+                              return null;
+                            },
+                            onFieldSubmitted: (_) =>
+                                _connectButtonFocusNode.requestFocus(),
                           ),
-                          SizedBox(height: context.hp(2)),
-
-                          // Mensajes de error
-                          if (_connectionError.isNotEmpty)
-                            Text(_connectionError, style: TextStyle(color: AppColors.error, fontSize: 15, fontWeight: FontWeight.w600)),
-                          if (_connectionStatus.isNotEmpty)
-                            Text(_connectionStatus, style: TextStyle(color: AppColors.primary, fontSize: 15, fontWeight: FontWeight.w600)),
-                          SizedBox(height: context.hp(1)),
-
-                          // Botón CONECTAR
-                          SizedBox(
-                            width: double.infinity,
-                            child: ElevatedButton(
-                              focusNode: _connectButtonFocusNode,
-                              onPressed: _isConnecting ? null : _connectToServer,
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: AppColors.primary,
-                                foregroundColor: Colors.white,
-                                padding: EdgeInsets.symmetric(vertical: context.hp(2), horizontal: context.wp(4)),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                                elevation: 3,
+                          if (_connectionError.isNotEmpty) ...[
+                            const SizedBox(height: AppSpacing.md),
+                            Container(
+                              padding: const EdgeInsets.all(AppSpacing.sm),
+                              decoration: BoxDecoration(
+                                color: AppColors.errorSoft,
+                                borderRadius: BorderRadius.circular(AppRadius.sm),
+                                border: Border.all(
+                                  color: AppColors.error.withValues(alpha: 0.35),
+                                ),
                               ),
-                              child: _isConnecting
-                                  ? const Row(
-                                      mainAxisAlignment: MainAxisAlignment.center,
-                                      children: [
-                                        SizedBox(
-                                          width: 20,
-                                          height: 20,
-                                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                                        ),
-                                        SizedBox(width: 10),
-                                        Text('Conectando...', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-                                      ],
-                                    )
-                                  : const Text('CONECTAR', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, letterSpacing: 1)),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.error_outline_rounded,
+                                    color: AppColors.error,
+                                    size: 20,
+                                  ),
+                                  const SizedBox(width: AppSpacing.xs),
+                                  Expanded(
+                                    child: Text(
+                                      _connectionError,
+                                      style: textTheme.bodySmall?.copyWith(
+                                        color: AppColors.error,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
+                          ],
+                          if (_connectionStatus.isNotEmpty) ...[
+                            const SizedBox(height: AppSpacing.md),
+                            Container(
+                              padding: const EdgeInsets.all(AppSpacing.sm),
+                              decoration: BoxDecoration(
+                                color: AppColors.infoSoft,
+                                borderRadius: BorderRadius.circular(AppRadius.sm),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.sync_rounded,
+                                    color: AppColors.info,
+                                    size: 18,
+                                  ),
+                                  const SizedBox(width: AppSpacing.xs),
+                                  Expanded(
+                                    child: Text(
+                                      _connectionStatus,
+                                      style: textTheme.bodySmall?.copyWith(
+                                        color: AppColors.info,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: AppSpacing.lg),
+                          ElevatedButton.icon(
+                            focusNode: _connectButtonFocusNode,
+                            onPressed: _isConnecting ? null : _connectToServer,
+                            icon: _isConnecting
+                                ? const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.4,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Icon(Icons.link_rounded),
+                            label: Text(_isConnecting ? 'Conectando...' : 'Conectar'),
                           ),
                         ],
                       ),

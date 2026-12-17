@@ -5,6 +5,8 @@ import '../../../core/services/role_service.dart';
 import '../../../core/services/websocket_service.dart';
 import '../../../core/utils/responsive_utils.dart';
 import '../../../theme/app_colors.dart';
+import '../../../theme/app_theme.dart';
+import '../../../widgets/common/common_widgets.dart';
 import '../../../widgets/dynamic_store_logo.dart';
 import '../../analytics/presentation/seguimiento_detallado_screen.dart';
 import '../../analytics/presentation/seguimiento_pedidos_screen.dart';
@@ -15,8 +17,8 @@ import '../../kiosk/presentation/kiosk_screen.dart';
 import '../../led_display/presentation/led_display_screen.dart';
 import '../../publicidad/presentation/publicidad_screen.dart';
 
-/// Pantalla de selección de rol con identidad visual distintiva y tarjetas
-/// completamente parametrizables desde .env y Panel de Control.
+/// Pantalla de selección de rol con diseño limpio Material 3, grilla responsiva
+/// y tarjetas dinámicas controladas por la parametrización del sistema.
 class RoleSelectionScreen extends StatefulWidget {
   final RoleService roleService;
   final QueueManager queueManager;
@@ -34,12 +36,6 @@ class RoleSelectionScreen extends StatefulWidget {
 class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
   final WebSocketService _webSocketService = WebSocketService();
   bool _isLongPressing = false;
-
-  static const Color _systemTeal = Color(0xFF0D9488);
-  static const Color _systemSlate = Color(0xFF475569);
-  static const Color _systemAmber = Color(0xFFF59E0B);
-  static const Color _systemStone = Color(0xFFF5F5F4);
-  Color get _primary => AppColors.primary;
 
   @override
   void initState() {
@@ -60,16 +56,16 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('PIN de Administrador'),
-        content: TextField(
+        content: TextFormField(
           controller: controller,
           obscureText: true,
           autofocus: true,
           keyboardType: TextInputType.number,
           decoration: const InputDecoration(
             labelText: 'Ingresa el PIN para acceder al Panel',
-            border: OutlineInputBorder(),
+            prefixIcon: Icon(Icons.lock_outline_rounded),
           ),
-          onSubmitted: (val) => Navigator.of(ctx).pop(val),
+          onFieldSubmitted: (val) => Navigator.of(ctx).pop(val),
         ),
         actions: [
           TextButton(
@@ -87,17 +83,15 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
     if (pin == null) return false;
     final valid = await widget.queueManager.verifyAdminPin(pin);
     if (!valid && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('PIN incorrecto'),
-          backgroundColor: Color(0xFFEF4444),
-        ),
+      AppSnackBar.show(
+        context,
+        message: 'PIN de administrador incorrecto',
+        type: AppFeedbackType.error,
       );
     }
     return valid;
   }
 
-  /// Guarda el rol seleccionado y navega a la pantalla correspondiente.
   void _selectRole(BuildContext context, DeviceRole role) async {
     final authorized = await _confirmAdminPinIfNeeded(role);
     if (!authorized || !context.mounted) return;
@@ -105,7 +99,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
     await widget.roleService.saveRole(role);
     if (!context.mounted) return;
 
-    Widget nextScreen;
+    final Widget nextScreen;
     switch (role) {
       case DeviceRole.kiosk:
         nextScreen = KioskScreen(
@@ -158,41 +152,28 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
 
   void _handleTitleLongPress() async {
     setState(() => _isLongPressing = true);
-    await Future.delayed(const Duration(milliseconds: 500));
+    await Future.delayed(const Duration(milliseconds: 350));
 
     if (mounted) {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Restablecer configuración'),
-          content: const Text(
-            '¿Deseas limpiar la IP del servidor y volver a configurarla?',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('Cancelar'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('Restablecer'),
-            ),
-          ],
-        ),
+      final confirmed = await ConfirmDialog.show(
+        context,
+        title: 'Restablecer conexión',
+        message: '¿Deseas limpiar la IP del servidor y volver a configurarla?',
+        confirmLabel: 'Restablecer',
+        icon: Icons.settings_backup_restore_rounded,
       );
 
-      if (confirmed == true) {
+      if (confirmed && mounted) {
         await _webSocketService.clearServerConfig();
-        if (mounted) {
-          Navigator.of(context).pushReplacement(
-            MaterialPageRoute(
-              builder: (_) => IpConfigurationScreen(
-                roleService: widget.roleService,
-                queueManager: widget.queueManager,
-              ),
+        if (!mounted) return;
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(
+            builder: (_) => IpConfigurationScreen(
+              roleService: widget.roleService,
+              queueManager: widget.queueManager,
             ),
-          );
-        }
+          ),
+        );
       }
     }
 
@@ -215,30 +196,30 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
   @override
   Widget build(BuildContext context) {
     final bool isWide = context.isTabletOrTv;
-    final double padding = isWide ? context.wp(4) : context.wp(5);
-    final double logoHeight = isWide ? context.hp(7) : context.hp(6);
 
     return Scaffold(
-      backgroundColor: _systemStone,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: EdgeInsets.all(padding),
-            child: ValueListenableBuilder<SystemConfig>(
-              valueListenable: widget.queueManager.systemConfigNotifier,
-              builder: (context, sysConfig, _) {
-                return Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    _buildHeroHeader(context, logoHeight, sysConfig),
-                    SizedBox(height: context.hp(2)),
-                    _buildConnectionInfo(context),
-                    SizedBox(height: context.hp(3)),
-                    _buildRoleGrid(context, sysConfig),
-                  ],
-                );
-              },
+            padding: EdgeInsets.all(isWide ? AppSpacing.xl : AppSpacing.md),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1120),
+              child: ValueListenableBuilder<SystemConfig>(
+                valueListenable: widget.queueManager.systemConfigNotifier,
+                builder: (context, sysConfig, _) {
+                  return Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _buildHeroHeader(context, sysConfig),
+                      const SizedBox(height: AppSpacing.md),
+                      _buildConnectionCard(context),
+                      const SizedBox(height: AppSpacing.lg),
+                      _buildRoleGrid(context, sysConfig),
+                    ],
+                  );
+                },
+              ),
             ),
           ),
         ),
@@ -246,106 +227,82 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
     );
   }
 
-  Widget _buildHeroHeader(
-    BuildContext context,
-    double logoHeight,
-    SystemConfig sysConfig,
-  ) {
-    final bool isWide = context.isTabletOrTv;
+  Widget _buildHeroHeader(BuildContext context, SystemConfig sysConfig) {
+    final TextTheme textTheme = Theme.of(context).textTheme;
+    final Color primary = Theme.of(context).colorScheme.primary;
+
     return Column(
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              height: logoHeight,
-              width: logoHeight * 1.5,
+              height: 56,
+              width: 84,
+              padding: const EdgeInsets.all(AppSpacing.xs),
               decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(8),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.05),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                border: Border.all(color: AppColors.border),
               ),
-              child: Padding(
-                padding: const EdgeInsets.all(8.0),
-                child: DynamicStoreLogo(
-                  height: logoHeight - 16,
-                  borderRadius: 4,
-                ),
+              child: const DynamicStoreLogo(
+                height: 40,
+                borderRadius: AppRadius.sm,
               ),
             ),
-            SizedBox(width: context.wp(3)),
+            const SizedBox(width: AppSpacing.md),
             Container(
-              height: logoHeight,
-              width: logoHeight * 1.5,
+              height: 56,
+              width: 84,
+              padding: const EdgeInsets.all(AppSpacing.xs),
               decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(8),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.05),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                border: Border.all(color: AppColors.border),
               ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: Image.asset(
-                  'assets/logos/logo_klk.png',
-                  fit: BoxFit.contain,
-                  errorBuilder: (context, error, stackTrace) {
-                    return Center(
-                      child: Icon(
-                        Icons.business_rounded,
-                        color: _systemTeal,
-                        size: logoHeight * 0.4,
-                      ),
-                    );
-                  },
+              child: Image.asset(
+                'assets/logos/logo_klk.png',
+                fit: BoxFit.contain,
+                errorBuilder: (_, _, _) => Icon(
+                  Icons.business_rounded,
+                  color: primary,
+                  size: 28,
                 ),
               ),
             ),
           ],
         ),
-        SizedBox(height: context.hp(2.5)),
+        const SizedBox(height: AppSpacing.md),
         GestureDetector(
           onLongPress: _handleTitleLongPress,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 200),
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: AppSpacing.xs,
+            ),
             decoration: BoxDecoration(
               color: _isLongPressing
-                  ? _systemTeal.withValues(alpha: 0.1)
+                  ? primary.withValues(alpha: 0.08)
                   : Colors.transparent,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(AppRadius.md),
             ),
             child: Column(
               children: [
                 Text(
                   sysConfig.appTitle.toUpperCase(),
                   textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: isWide ? 32 : 26,
-                    fontWeight: FontWeight.w800,
-                    color: _primary,
-                    letterSpacing: 1.2,
+                  style: textTheme.headlineMedium?.copyWith(
+                    color: primary,
+                    fontSize: context.isTabletOrTv ? 30 : 25,
+                    letterSpacing: 1.0,
                   ),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: AppSpacing.xxs),
                 Text(
                   '${sysConfig.storeName} • Selecciona el modo de operación',
                   textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: isWide ? 16 : 15,
-                    color: _systemSlate,
-                    fontWeight: FontWeight.w500,
-                  ),
+                  style: textTheme.bodyMedium,
                 ),
               ],
             ),
@@ -355,332 +312,281 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
     );
   }
 
-  Widget _buildConnectionInfo(BuildContext context) {
-    return ValueListenableBuilder<bool>(
-      valueListenable: _webSocketService.connectionStatusNotifier,
-      builder: (context, isConnected, _) {
-        final serverIp = _webSocketService.getServerIp();
-        final isConnecting = _webSocketService.isConnecting;
+  Widget _buildConnectionCard(BuildContext context) {
+    final TextTheme textTheme = Theme.of(context).textTheme;
+    final Color primary = Theme.of(context).colorScheme.primary;
 
-        return Container(
-          constraints: const BoxConstraints(maxWidth: 520),
-          padding: EdgeInsets.symmetric(
-            horizontal: context.wp(4),
-            vertical: context.hp(1.5),
-          ),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: _systemSlate.withValues(alpha: 0.1),
-              width: 1,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.03),
-                blurRadius: 6,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          child: Column(
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: isConnected
-                          ? _systemTeal.withValues(alpha: 0.1)
-                          : isConnecting
-                              ? _systemAmber.withValues(alpha: 0.1)
-                              : const Color(0xFFEF4444).withValues(alpha: 0.1),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      isConnected
-                          ? Icons.check_circle_rounded
-                          : isConnecting
-                              ? Icons.sync_rounded
-                              : Icons.wifi_off_rounded,
-                      color: isConnected
-                          ? _systemTeal
-                          : isConnecting
-                              ? _systemAmber
-                              : const Color(0xFFEF4444),
-                      size: 22,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    isConnecting
-                        ? 'Conectando al servidor...'
-                        : isConnected
-                            ? 'Conexión establecida'
-                            : 'Servidor desconectado',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: isConnected
-                          ? _systemTeal
-                          : isConnecting
-                              ? _systemAmber
-                              : const Color(0xFFEF4444),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(
-                serverIp.isNotEmpty
-                    ? 'Servidor: $serverIp'
-                    : 'Sin servidor configurado',
-                style: const TextStyle(
-                  fontSize: 14.5,
-                  color: _systemSlate,
-                  fontWeight: FontWeight.w500,
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: ValueListenableBuilder<bool>(
+          valueListenable: _webSocketService.connectionStatusNotifier,
+          builder: (context, isConnected, _) {
+            final serverIp = _webSocketService.getServerIp();
+            final isConnecting = _webSocketService.isConnecting;
+
+            final Color statusColor = isConnected
+                ? AppColors.success
+                : isConnecting
+                    ? AppColors.warning
+                    : AppColors.error;
+            final String statusLabel = isConnecting
+                ? 'Conectando...'
+                : isConnected
+                    ? 'Conexión establecida'
+                    : 'Servidor desconectado';
+            final IconData statusIcon = isConnecting
+                ? Icons.sync_rounded
+                : isConnected
+                    ? Icons.check_circle_rounded
+                    : Icons.wifi_off_rounded;
+
+            return Card(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.md,
+                  vertical: AppSpacing.sm,
                 ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 10),
-              GestureDetector(
-                onTap: _navigateToIpConfig,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: _primary.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    'Configurar conexión',
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: _primary,
-                      fontWeight: FontWeight.w600,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.xs,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        StatusBadge(
+                          label: statusLabel,
+                          color: statusColor,
+                          icon: statusIcon,
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        Flexible(
+                          child: Text(
+                            serverIp.isNotEmpty ? serverIp : 'Sin servidor',
+                            style: textTheme.bodySmall?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
+                    TextButton.icon(
+                      onPressed: _navigateToIpConfig,
+                      icon: Icon(Icons.settings_ethernet_rounded,
+                          size: 18, color: primary),
+                      label: const Text('Configurar red'),
+                    ),
+                  ],
                 ),
               ),
-            ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRoleGrid(BuildContext context, SystemConfig sysConfig) {
+    final items = _buildRoleItems(context, sysConfig);
+    if (items.isEmpty) {
+      return const EmptyStateWidget(
+        icon: Icons.visibility_off_rounded,
+        title: 'Sin pantallas habilitadas',
+        subtitle:
+            'Todas las pantallas están desactivadas en la configuración actual (.env / sistema).',
+      );
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final double width = constraints.maxWidth;
+        final int crossAxisCount = width >= 960
+            ? 4
+            : width >= 620
+                ? 2
+                : 1;
+
+        if (crossAxisCount == 1) {
+          return Column(
+            children: items
+                .map((item) => Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                      child: item,
+                    ))
+                .toList(),
+          );
+        }
+
+        return GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: items.length,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: crossAxisCount,
+            crossAxisSpacing: AppSpacing.md,
+            mainAxisSpacing: AppSpacing.md,
+            mainAxisExtent: 224,
           ),
+          itemBuilder: (_, index) => items[index],
         );
       },
     );
   }
 
-  Widget _buildRoleGrid(BuildContext context, SystemConfig sysConfig) {
-    final cards = _buildRoleCards(context, sysConfig);
-    if (cards.isEmpty) {
-      return Container(
-        padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: _systemAmber.withValues(alpha: 0.3)),
-        ),
-        child: const Text(
-          'Todas las pantallas están deshabilitadas en la configuración actual (.env / sistema).',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: _systemSlate, fontWeight: FontWeight.w600),
-        ),
-      );
-    }
-
-    if (context.isTabletOrTv) {
-      return ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1200),
-        child: Wrap(
-          alignment: WrapAlignment.center,
-          spacing: context.wp(2.2),
-          runSpacing: context.hp(2),
-          children: cards,
-        ),
-      );
-    }
-    return Column(children: cards);
-  }
-
-  List<Widget> _buildRoleCards(BuildContext context, SystemConfig sysConfig) {
-    final bool isWide = context.isTabletOrTv;
-    final double cardWidth = isWide ? 250 : double.infinity;
+  List<Widget> _buildRoleItems(BuildContext context, SystemConfig sysConfig) {
+    final Color primary = Theme.of(context).colorScheme.primary;
     final screens = sysConfig.screens;
     final List<Widget> cards = [];
 
     if (screens.kiosk) {
-      cards.add(_buildRoleCard(
-        context: context,
+      cards.add(_RoleCard(
         title: 'Kiosco Digital',
         description: 'Registro de clientes y emisión de tickets de turno',
         icon: Icons.point_of_sale_rounded,
-        color: _primary,
-        role: DeviceRole.kiosk,
-        width: cardWidth,
+        color: primary,
+        onTap: () => _selectRole(context, DeviceRole.kiosk),
       ));
     }
 
     if (screens.led) {
-      cards.add(_buildRoleCard(
-        context: context,
+      cards.add(_RoleCard(
         title: 'Visor LED',
         description: 'Pantalla informativa para visualización de turnos',
         icon: Icons.tv_rounded,
-        color: _primary,
-        role: DeviceRole.led,
-        width: cardWidth,
+        color: primary,
+        onTap: () => _selectRole(context, DeviceRole.led),
       ));
     }
 
     if (screens.control) {
-      cards.add(_buildRoleCard(
-        context: context,
+      cards.add(_RoleCard(
         title: 'Panel de Control',
         description: 'Gestión operativa, áreas, mostradores y configuración',
-        icon: Icons.control_camera_rounded,
-        color: const Color(0xFF8B5CF6),
-        role: DeviceRole.control,
-        width: cardWidth,
+        icon: Icons.tune_rounded,
+        color: const Color(0xFF7C3AED),
+        onTap: () => _selectRole(context, DeviceRole.control),
       ));
     }
 
     if (screens.publicidad) {
-      cards.add(_buildRoleCard(
-        context: context,
+      cards.add(_RoleCard(
         title: 'Publicidad',
         description: 'Contenido publicitario organizado por categorías',
-        icon: Icons.ads_click_rounded,
-        color: _systemAmber,
-        role: DeviceRole.publicidad,
-        width: cardWidth,
+        icon: Icons.campaign_rounded,
+        color: AppColors.warning,
+        onTap: () => _selectRole(context, DeviceRole.publicidad),
       ));
     }
 
     if (screens.tvStats) {
-      cards.add(_buildRoleCard(
-        context: context,
+      cards.add(_RoleCard(
         title: 'Estadísticas en Vivo',
-        description: 'Monitor TV de tiempos de espera, cola y atendidos',
+        description: 'Monitor de tiempos de espera, cola y atendidos',
         icon: Icons.trending_up_rounded,
-        color: const Color(0xFFEC4899),
-        role: DeviceRole.tvStats,
-        width: cardWidth,
+        color: const Color(0xFF0D9488),
+        onTap: () => _selectRole(context, DeviceRole.tvStats),
       ));
     }
 
     if (screens.seguimientoDetallado) {
-      cards.add(_buildRoleCard(
-        context: context,
+      cards.add(_RoleCard(
         title: 'Seguimiento Detallado',
         description: 'Resumen por etapas del día y promedios operativos',
         icon: Icons.bar_chart_rounded,
         color: const Color(0xFFEA580C),
-        role: DeviceRole.seguimientoDetallado,
-        width: cardWidth,
+        onTap: () => _selectRole(context, DeviceRole.seguimientoDetallado),
       ));
     }
 
     if (screens.seguimientoPedidos) {
-      cards.add(_buildRoleCard(
-        context: context,
+      cards.add(_RoleCard(
         title: 'Seguimiento por Pedido',
         description: 'Trazabilidad completa desde ticket hasta despacho',
         icon: Icons.assignment_rounded,
-        color: const Color(0xFF2563EB),
-        role: DeviceRole.seguimientoPedidos,
-        width: cardWidth,
+        color: AppColors.info,
+        onTap: () => _selectRole(context, DeviceRole.seguimientoPedidos),
       ));
     }
 
     return cards;
   }
+}
 
-  Widget _buildRoleCard({
-    required BuildContext context,
-    required String title,
-    required String description,
-    required IconData icon,
-    required Color color,
-    required DeviceRole role,
-    required double width,
-  }) {
-    final bool isWide = context.isTabletOrTv;
+class _RoleCard extends StatelessWidget {
+  final String title;
+  final String description;
+  final IconData icon;
+  final Color color;
+  final VoidCallback onTap;
 
-    return Container(
-      width: width,
-      margin: EdgeInsets.symmetric(
-        vertical: isWide ? 0 : context.hp(1.2),
-        horizontal: isWide ? 0 : context.wp(1),
-      ),
-      child: Card(
-        elevation: 0,
-        color: Colors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(
-            color: color.withValues(alpha: 0.18),
-            width: 1.5,
-          ),
-        ),
-        child: InkWell(
-          onTap: () => _selectRole(context, role),
-          borderRadius: BorderRadius.circular(16),
-          child: Container(
-            padding: EdgeInsets.all(isWide ? 20 : context.sp(2.5)),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  padding: EdgeInsets.all(isWide ? 14 : 16),
-                  decoration: BoxDecoration(
-                    color: color.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(
-                    icon,
-                    size: isWide ? 34 : 38,
+  const _RoleCard({
+    required this.title,
+    required this.description,
+    required this.icon,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final TextTheme textTheme = Theme.of(context).textTheme;
+
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(AppSpacing.sm),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                ),
+                child: Icon(icon, size: 32, color: color),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                title,
+                style: textTheme.titleMedium,
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: AppSpacing.xxs),
+              Text(
+                description,
+                style: textTheme.bodySmall,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.sm,
+                  vertical: AppSpacing.xxs + 2,
+                ),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(AppRadius.xl),
+                ),
+                child: Text(
+                  'Seleccionar',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
                     color: color,
                   ),
                 ),
-                const SizedBox(height: 12),
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: isWide ? 17 : 20,
-                    fontWeight: FontWeight.w800,
-                    color: _systemSlate,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  description,
-                  style: TextStyle(
-                    fontSize: isWide ? 13 : 14.5,
-                    color: _systemSlate.withValues(alpha: 0.78),
-                    height: 1.35,
-                  ),
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: color.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    'Seleccionar',
-                    style: TextStyle(
-                      fontSize: isWide ? 12.5 : 14,
-                      fontWeight: FontWeight.w700,
-                      color: color,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

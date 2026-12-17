@@ -1,10 +1,14 @@
-import 'package:flutter/material.dart';
-import 'package:file_picker/file_picker.dart';
-import 'package:http/http.dart' as http;
 import 'dart:convert';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import '../../../core/services/queue_manager.dart';
 import '../../../theme/app_colors.dart';
+import '../../../theme/app_theme.dart';
+import '../../../widgets/common/common_widgets.dart';
 
+/// Módulo de gestión multimedia (Imágenes y Videos de Publicidad) bajo Material 3.
+/// Conserva intacto el flujo de carga HTTP multipart y sincronización WebSocket.
 class PublicidadFormWidget extends StatefulWidget {
   final QueueManager queueManager;
 
@@ -16,101 +20,90 @@ class PublicidadFormWidget extends StatefulWidget {
 
 class _PublicidadFormWidgetState extends State<PublicidadFormWidget> {
   bool _isUploading = false;
-
-  // ─────────────────────────────────────────────
-  // SECCIONES
-  // ─────────────────────────────────────────────
+  int? _uploadingSectionIndex;
 
   void _addSection() {
+    final formKey = GlobalKey<FormState>();
     final TextEditingController nameController = TextEditingController();
     showDialog(
       context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: const Text('Nueva Sección'),
-          content: TextField(
+      builder: (ctx) => AlertDialog(
+        title: const Text('Nueva Sección Publicitaria'),
+        content: Form(
+          key: formKey,
+          child: TextFormField(
             controller: nameController,
             decoration: const InputDecoration(
-              hintText: 'Ej. Pollo, Res, Ofertas',
+              labelText: 'Nombre de la categoría',
+              hintText: 'Ej: Ofertas, Combos, Promociones',
+              prefixIcon: Icon(Icons.folder_outlined),
             ),
             textCapitalization: TextCapitalization.words,
             autofocus: true,
+            validator: (v) =>
+                (v == null || v.trim().isEmpty) ? 'Ingresa un nombre' : null,
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('CANCELAR'),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                final name = nameController.text.trim();
-                if (name.isNotEmpty) {
-                  final current = List<dynamic>.from(
-                    widget.queueManager.publicidadSeccionesNotifier.value,
-                  );
-                  current.add({
-                    'id': DateTime.now().millisecondsSinceEpoch.toString(),
-                    'nombre': name,
-                    'imagenes': [],
-                  });
-                  widget.queueManager.updatePublicidadSecciones(current);
-                }
-                Navigator.pop(context);
-              },
-              child: const Text('CREAR'),
-            ),
-          ],
-        );
-      },
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              if (!(formKey.currentState?.validate() ?? false)) return;
+              final name = nameController.text.trim();
+              final current = List<dynamic>.from(
+                widget.queueManager.publicidadSeccionesNotifier.value,
+              );
+              current.add({
+                'id': DateTime.now().millisecondsSinceEpoch.toString(),
+                'nombre': name,
+                'imagenes': [],
+              });
+              widget.queueManager.updatePublicidadSecciones(current);
+              Navigator.pop(ctx);
+              AppSnackBar.show(
+                context,
+                message: 'Sección "$name" creada.',
+                type: AppFeedbackType.success,
+              );
+            },
+            child: const Text('Crear'),
+          ),
+        ],
+      ),
     );
   }
 
-  void _deleteSection(int index) {
-    showDialog(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: const Text('Eliminar Sección'),
-          content: const Text(
-            '¿Está seguro de eliminar esta sección y todas sus imágenes?',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('CANCELAR'),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
-              onPressed: () {
-                final current = List<dynamic>.from(
-                  widget.queueManager.publicidadSeccionesNotifier.value,
-                );
-                current.removeAt(index);
-                widget.queueManager.updatePublicidadSecciones(current);
-                Navigator.pop(context);
-              },
-              child: const Text(
-                'ELIMINAR',
-                style: TextStyle(color: Colors.white),
-              ),
-            ),
-          ],
-        );
-      },
+  Future<void> _deleteSection(int index, String nombre) async {
+    final confirmed = await ConfirmDialog.show(
+      context,
+      title: 'Eliminar Sección',
+      message:
+          '¿Estás seguro de eliminar "$nombre" y todos sus archivos multimedia?',
+      confirmLabel: 'Eliminar',
+      icon: Icons.delete_outline_rounded,
     );
+    if (confirmed && mounted) {
+      final current = List<dynamic>.from(
+        widget.queueManager.publicidadSeccionesNotifier.value,
+      );
+      current.removeAt(index);
+      widget.queueManager.updatePublicidadSecciones(current);
+      AppSnackBar.show(
+        context,
+        message: 'Sección "$nombre" eliminada.',
+        type: AppFeedbackType.info,
+      );
+    }
   }
 
-  // ─────────────────────────────────────────────
-  // SELECCIÓN DE IMAGEN — Explorador de Archivos
-  // ─────────────────────────────────────────────
-
-  /// Abre el explorador de archivos completo del dispositivo,
-  /// permitiendo navegar cualquier carpeta (Descargas, Documentos, etc.).
-  Future<void> _addImage(int sectionIndex) async {
+  Future<void> _addMedia(int sectionIndex) async {
     try {
       final result = await FilePicker.platform.pickFiles(
         type: FileType.media,
-        withData: true, // Lee bytes directamente (necesario para web y Android)
+        withData: true,
       );
 
       if (result == null || result.files.isEmpty) return;
@@ -118,10 +111,10 @@ class _PublicidadFormWidgetState extends State<PublicidadFormWidget> {
       final file = result.files.first;
       if (file.bytes == null) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('No se pudo leer el archivo (bytes null).'),
-            ),
+          AppSnackBar.show(
+            context,
+            message: 'No se pudo leer el archivo seleccionado.',
+            type: AppFeedbackType.error,
           );
         }
         return;
@@ -130,16 +123,14 @@ class _PublicidadFormWidgetState extends State<PublicidadFormWidget> {
       await _uploadFile(sectionIndex, file.bytes!, file.name);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error al abrir el selector: $e')),
+        AppSnackBar.show(
+          context,
+          message: 'Error al abrir el selector: $e',
+          type: AppFeedbackType.error,
         );
       }
     }
   }
-
-  // ─────────────────────────────────────────────
-  // SUBIDA AL SERVIDOR
-  // ─────────────────────────────────────────────
 
   Future<void> _uploadFile(
     int sectionIndex,
@@ -147,13 +138,14 @@ class _PublicidadFormWidgetState extends State<PublicidadFormWidget> {
     String filename,
   ) async {
     if (!mounted) return;
-    setState(() => _isUploading = true);
+    setState(() {
+      _isUploading = true;
+      _uploadingSectionIndex = sectionIndex;
+    });
 
     try {
       final serverIp = widget.queueManager.webSocketService.getServerIp();
-      final baseUrl = serverIp.startsWith('http')
-          ? serverIp
-          : 'http://$serverIp';
+      final baseUrl = serverIp.startsWith('http') ? serverIp : 'http://$serverIp';
       final request = http.MultipartRequest(
         'POST',
         Uri.parse('$baseUrl/api/publicidad/upload'),
@@ -179,23 +171,45 @@ class _PublicidadFormWidgetState extends State<PublicidadFormWidget> {
           section['imagenes'] = imagenes;
           current[sectionIndex] = section;
           widget.queueManager.updatePublicidadSecciones(current);
+          if (mounted) {
+            AppSnackBar.show(
+              context,
+              message: 'Archivo "$filename" subido correctamente.',
+              type: AppFeedbackType.success,
+            );
+          }
         }
+      } else {
+        throw Exception('HTTP ${response.statusCode}');
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error subiendo imagen: $e'),
-            backgroundColor: AppColors.error,
-          ),
+        AppSnackBar.show(
+          context,
+          message: 'Error subiendo archivo: $e',
+          type: AppFeedbackType.error,
         );
       }
     } finally {
-      if (mounted) setState(() => _isUploading = false);
+      if (mounted) {
+        setState(() {
+          _isUploading = false;
+          _uploadingSectionIndex = null;
+        });
+      }
     }
   }
 
-  void _deleteImage(int sectionIndex, int imageIndex) {
+  Future<void> _deleteImage(int sectionIndex, int imageIndex) async {
+    final confirmed = await ConfirmDialog.show(
+      context,
+      title: 'Eliminar Archivo',
+      message: '¿Deseas quitar este archivo multimedia de la sección?',
+      confirmLabel: 'Eliminar',
+      icon: Icons.delete_outline_rounded,
+    );
+    if (!confirmed || !mounted) return;
+
     final current = List<dynamic>.from(
       widget.queueManager.publicidadSeccionesNotifier.value,
     );
@@ -205,6 +219,11 @@ class _PublicidadFormWidgetState extends State<PublicidadFormWidget> {
     section['imagenes'] = imagenes;
     current[sectionIndex] = section;
     widget.queueManager.updatePublicidadSecciones(current);
+    AppSnackBar.show(
+      context,
+      message: 'Archivo eliminado de la sección.',
+      type: AppFeedbackType.info,
+    );
   }
 
   String _buildImageUrl(String url) {
@@ -214,416 +233,278 @@ class _PublicidadFormWidgetState extends State<PublicidadFormWidget> {
     return '$baseUrl$url';
   }
 
-  // ─────────────────────────────────────────────
-  // UI
-  // ─────────────────────────────────────────────
-
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        ValueListenableBuilder<List<dynamic>>(
-          valueListenable: widget.queueManager.publicidadSeccionesNotifier,
-          builder: (context, secciones, _) {
-            return ListView(
-              padding: const EdgeInsets.all(16.0),
-              children: [
-                // ─────────────────────────────────────────────
-                // CONFIGURACIÓN GLOBAL
-                // ─────────────────────────────────────────────
-                ValueListenableBuilder<Map<String, dynamic>>(
-                  valueListenable: widget.queueManager.publicidadConfigNotifier,
-                  builder: (context, config, _) {
-                    final int tiempo = config['tiempoSegundos'] ?? 5;
-                    final String transicion =
-                        config['transicionTipo'] ?? 'fade';
+    final Color primary = Theme.of(context).colorScheme.primary;
+    final TextTheme textTheme = Theme.of(context).textTheme;
 
-                    return Card(
-                      color: AppColors.primary.withValues(alpha: 0.05),
-                      margin: const EdgeInsets.only(bottom: 24.0),
-                      child: Padding(
-                        padding: const EdgeInsets.all(16.0),
+    return ValueListenableBuilder<List<dynamic>>(
+      valueListenable: widget.queueManager.publicidadSeccionesNotifier,
+      builder: (context, secciones, _) {
+        return SingleChildScrollView(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1020),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // 1. CONFIGURACIÓN GLOBAL DE REPRODUCCIÓN (REVELACIÓN PROGRESIVA)
+                  ValueListenableBuilder<Map<String, dynamic>>(
+                    valueListenable: widget.queueManager.publicidadConfigNotifier,
+                    builder: (context, config, _) {
+                      final int tiempo = config['tiempoSegundos'] ?? 5;
+                      final String transicion = config['transicionTipo'] ?? 'fade';
+
+                      return SectionCard(
+                        title: 'Configuración de Reproducción TV',
+                        subtitle:
+                            'Duración por imagen ($tiempo s) y efecto de transición',
+                        icon: Icons.slideshow_rounded,
+                        accentColor: primary,
+                        collapsible: true,
+                        initiallyExpanded: false,
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            final bool isWide = constraints.maxWidth >= 520;
+                            final tiempoField = DropdownButtonFormField<int>(
+                              initialValue: tiempo,
+                              decoration: const InputDecoration(
+                                labelText: 'Tiempo por imagen',
+                                prefixIcon: Icon(Icons.timer_outlined),
+                              ),
+                              items: [3, 5, 10, 15, 20, 30].map((int seconds) {
+                                return DropdownMenuItem<int>(
+                                  value: seconds,
+                                  child: Text('$seconds segundos'),
+                                );
+                              }).toList(),
+                              onChanged: (val) {
+                                if (val != null) {
+                                  final newConfig =
+                                      Map<String, dynamic>.from(config);
+                                  newConfig['tiempoSegundos'] = val;
+                                  widget.queueManager
+                                      .updatePublicidadConfig(newConfig);
+                                }
+                              },
+                            );
+
+                            final transitionField =
+                                DropdownButtonFormField<String>(
+                              initialValue: transicion,
+                              decoration: const InputDecoration(
+                                labelText: 'Efecto de transición',
+                                prefixIcon: Icon(Icons.auto_awesome_motion_rounded),
+                              ),
+                              items: const [
+                                DropdownMenuItem(
+                                  value: 'fade',
+                                  child: Text('Desvanecer (Fade)'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'slide_h',
+                                  child: Text('Deslizar Horizontal'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'slide_v',
+                                  child: Text('Deslizar Vertical'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'scale',
+                                  child: Text('Acercar (Zoom)'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'none',
+                                  child: Text('Sin transición'),
+                                ),
+                              ],
+                              onChanged: (val) {
+                                if (val != null) {
+                                  final newConfig =
+                                      Map<String, dynamic>.from(config);
+                                  newConfig['transicionTipo'] = val;
+                                  widget.queueManager
+                                      .updatePublicidadConfig(newConfig);
+                                }
+                              },
+                            );
+
+                            if (isWide) {
+                              return Row(
+                                children: [
+                                  Expanded(child: tiempoField),
+                                  const SizedBox(width: AppSpacing.md),
+                                  Expanded(child: transitionField),
+                                ],
+                              );
+                            }
+                            return Column(
+                              children: [
+                                tiempoField,
+                                const SizedBox(height: AppSpacing.sm),
+                                transitionField,
+                              ],
+                            );
+                          },
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+
+                  // 2. ENCABEZADO Y RECOMENDACIÓN DE FORMATO
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
-                              'CONFIGURACIÓN GLOBAL (TV)',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.black87,
-                              ),
+                            Text(
+                              'Secciones Multimedia',
+                              style: textTheme.titleLarge,
                             ),
-                            const SizedBox(height: 16),
-                            Wrap(
-                              spacing: 16.0,
-                              runSpacing: 16.0,
-                              children: [
-                                // Dropdown de Tiempo
-                                SizedBox(
-                                  width: 180,
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      const Text(
-                                        'Tiempo por imagen',
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 8),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 12,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          border: Border.all(
-                                            color: Colors.grey.shade400,
-                                          ),
-                                          borderRadius: BorderRadius.circular(
-                                            8,
-                                          ),
-                                          color: Colors.white,
-                                        ),
-                                        child: DropdownButtonHideUnderline(
-                                          child: DropdownButton<int>(
-                                            value: tiempo,
-                                            isExpanded: true,
-                                            items: [3, 5, 10, 15, 20, 30].map((
-                                              int seconds,
-                                            ) {
-                                              return DropdownMenuItem<int>(
-                                                value: seconds,
-                                                child: Text(
-                                                  '$seconds segundos',
-                                                ),
-                                              );
-                                            }).toList(),
-                                            onChanged: (val) {
-                                              if (val != null) {
-                                                final newConfig =
-                                                    Map<String, dynamic>.from(
-                                                      config,
-                                                    );
-                                                newConfig['tiempoSegundos'] =
-                                                    val;
-                                                widget.queueManager
-                                                    .updatePublicidadConfig(
-                                                      newConfig,
-                                                    );
-                                              }
-                                            },
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                // Dropdown de Transición
-                                SizedBox(
-                                  width: 200,
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      const Text(
-                                        'Efecto de transición',
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 8),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 12,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          border: Border.all(
-                                            color: Colors.grey.shade400,
-                                          ),
-                                          borderRadius: BorderRadius.circular(
-                                            8,
-                                          ),
-                                          color: Colors.white,
-                                        ),
-                                        child: DropdownButtonHideUnderline(
-                                          child: DropdownButton<String>(
-                                            value: transicion,
-                                            isExpanded: true,
-                                            items: const [
-                                              DropdownMenuItem(
-                                                value: 'fade',
-                                                child: Text(
-                                                  'Desvanecer (Fade)',
-                                                ),
-                                              ),
-                                              DropdownMenuItem(
-                                                value: 'slide_h',
-                                                child: Text(
-                                                  'Deslizar Horizontal',
-                                                ),
-                                              ),
-                                              DropdownMenuItem(
-                                                value: 'slide_v',
-                                                child: Text(
-                                                  'Deslizar Vertical',
-                                                ),
-                                              ),
-                                              DropdownMenuItem(
-                                                value: 'scale',
-                                                child: Text('Acercar (Zoom)'),
-                                              ),
-                                              DropdownMenuItem(
-                                                value: 'none',
-                                                child: Text('Sin transición'),
-                                              ),
-                                            ],
-                                            onChanged: (val) {
-                                              if (val != null) {
-                                                final newConfig =
-                                                    Map<String, dynamic>.from(
-                                                      config,
-                                                    );
-                                                newConfig['transicionTipo'] =
-                                                    val;
-                                                widget.queueManager
-                                                    .updatePublicidadConfig(
-                                                      newConfig,
-                                                    );
-                                              }
-                                            },
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
+                            Text(
+                              'Imágenes JPG/WebP 1920x1080 (16:9) o videos MP4/WebM',
+                              style: textTheme.bodySmall,
                             ),
                           ],
                         ),
                       ),
-                    );
-                  },
-                ),
-
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      'SECCIONES PUBLICITARIAS',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.black87,
-                      ),
-                    ),
-                    ElevatedButton.icon(
-                      onPressed: _addSection,
-                      icon: const Icon(Icons.add),
-                      label: const Text('SECCIÓN'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: Colors.white,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-
-                // Banner de recomendación de formato TV (siempre visible)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFF8E1),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFFFE082)),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: const [
-                      Icon(
-                        Icons.info_outline_rounded,
-                        color: Color(0xFFF9A825),
-                        size: 18,
-                      ),
-                      SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Para mejor calidad en TV (pantalla completa): '
-                          'use imágenes JPG o WebP, '
-                          'resolución mínima 1920×1080 px, '
-                          'orientación horizontal (16:9).',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Color(0xFF795548),
-                            height: 1.4,
-                          ),
-                        ),
+                      const SizedBox(width: AppSpacing.sm),
+                      ElevatedButton.icon(
+                        onPressed: _addSection,
+                        icon: const Icon(Icons.add_rounded),
+                        label: const Text('Nueva Sección'),
                       ),
                     ],
                   ),
-                ),
-                const SizedBox(height: 16),
+                  const SizedBox(height: AppSpacing.md),
 
-                // Lista de secciones
-                if (secciones.isEmpty)
-                  const Center(
-                    child: Padding(
-                      padding: EdgeInsets.all(32.0),
-                      child: Text(
-                        'No hay secciones configuradas.\n'
-                        'Crea una con el botón "NUEVA SECCIÓN".',
+                  if (secciones.isEmpty)
+                    Card(
+                      child: EmptyStateWidget(
+                        icon: Icons.perm_media_outlined,
+                        title: 'Sin secciones publicitarias',
+                        subtitle:
+                            'Crea una sección para organizar y subir tus imágenes y videos.',
+                        actionLabel: 'Crear primera sección',
+                        onAction: _addSection,
                       ),
-                    ),
-                  )
-                else
-                  ...secciones.asMap().entries.map((entry) {
-                    final index = entry.key;
-                    final seccion = Map<String, dynamic>.from(entry.value);
-                    final nombre = seccion['nombre'] ?? 'Sin nombre';
-                    final imagenes = List<dynamic>.from(
-                      seccion['imagenes'] ?? [],
-                    );
+                    )
+                  else
+                    ...secciones.asMap().entries.map((entry) {
+                      final index = entry.key;
+                      final seccion = Map<String, dynamic>.from(entry.value);
+                      final nombre = seccion['nombre']?.toString() ?? 'Sin nombre';
+                      final imagenes =
+                          List<dynamic>.from(seccion['imagenes'] ?? []);
+                      final bool uploadingHere =
+                          _isUploading && _uploadingSectionIndex == index;
 
-                    return Card(
-                      margin: const EdgeInsets.only(bottom: 16.0),
-                      child: Padding(
-                        padding: const EdgeInsets.all(16.0),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  nombre.toString().toUpperCase(),
-                                  style: const TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                Row(
-                                  children: [
-                                    IconButton(
-                                      onPressed: () => _addImage(index),
-                                      icon: const Icon(
-                                        Icons.add_photo_alternate,
-                                      ),
-                                      color: AppColors.primary,
-                                      tooltip: 'Añadir Imagen',
-                                    ),
-                                    IconButton(
-                                      onPressed: () => _deleteSection(index),
-                                      icon: const Icon(Icons.delete),
-                                      color: AppColors.error,
-                                      tooltip: 'Eliminar Sección',
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                            const Divider(),
-                            if (imagenes.isEmpty)
-                              const Padding(
-                                padding: EdgeInsets.all(16.0),
-                                child: Text(
-                                  'No hay imágenes. Toca el ícono de foto para agregar.',
-                                ),
-                              )
-                            else
-                              Wrap(
-                                spacing: 8.0,
-                                runSpacing: 8.0,
-                                children: imagenes.asMap().entries.map((
-                                  imgEntry,
-                                ) {
-                                  final imgIndex = imgEntry.key;
-                                  final imgUrl = imgEntry.value.toString();
-                                  return Stack(
-                                    children: [
-                                      Container(
-                                        width: 100,
-                                        height: 100,
-                                        decoration: BoxDecoration(
-                                          border: Border.all(
-                                            color: Colors.grey.shade300,
-                                          ),
-                                          borderRadius: BorderRadius.circular(
-                                            8.0,
-                                          ),
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                        child: SectionCard(
+                          title: nombre.toUpperCase(),
+                          subtitle:
+                              '${imagenes.length} ${imagenes.length == 1 ? 'archivo' : 'archivos'} cargados',
+                          icon: Icons.folder_copy_rounded,
+                          accentColor: primary,
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              ElevatedButton.icon(
+                                onPressed: _isUploading
+                                    ? null
+                                    : () => _addMedia(index),
+                                icon: uploadingHere
+                                    ? const SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: Colors.white,
                                         ),
-                                        child: ClipRRect(
-                                          borderRadius: BorderRadius.circular(
-                                            8.0,
-                                          ),
-                                          child: Image.network(
-                                            _buildImageUrl(imgUrl),
-                                            fit: BoxFit.cover,
-                                            errorBuilder:
-                                                (context, error, stackTrace) =>
-                                                    const Icon(
-                                                      Icons.image_not_supported,
-                                                    ),
-                                          ),
-                                        ),
-                                      ),
-                                      Positioned(
-                                        right: 0,
-                                        top: 0,
-                                        child: InkWell(
-                                          onTap: () =>
-                                              _deleteImage(index, imgIndex),
-                                          child: Container(
-                                            decoration: const BoxDecoration(
-                                              color: Colors.black54,
-                                              shape: BoxShape.circle,
-                                            ),
-                                            child: const Icon(
-                                              Icons.close,
-                                              color: Colors.white,
-                                              size: 20,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  );
-                                }).toList(),
+                                      )
+                                    : const Icon(Icons.upload_file_rounded,
+                                        size: 18),
+                                label: Text(
+                                    uploadingHere ? 'Subiendo...' : 'Subir'),
                               ),
-                          ],
+                              const SizedBox(width: AppSpacing.xs),
+                              IconButton(
+                                onPressed: () => _deleteSection(index, nombre),
+                                icon: Icon(
+                                  Icons.delete_outline_rounded,
+                                  color: AppColors.error,
+                                ),
+                                tooltip: 'Eliminar sección',
+                              ),
+                            ],
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (uploadingHere) ...[
+                                const LinearProgressIndicator(),
+                                const SizedBox(height: AppSpacing.sm),
+                              ],
+                              if (imagenes.isEmpty)
+                                EmptyStateWidget(
+                                  icon: Icons.add_photo_alternate_outlined,
+                                  title: 'Sin archivos en "$nombre"',
+                                  subtitle:
+                                      'Sube imágenes o videos para reproducir en esta categoría.',
+                                  actionLabel: 'Subir imagen o video',
+                                  onAction: () => _addMedia(index),
+                                )
+                              else
+                                LayoutBuilder(
+                                  builder: (context, constraints) {
+                                    final double w = constraints.maxWidth;
+                                    final int cols = w >= 820
+                                        ? 4
+                                        : w >= 540
+                                            ? 3
+                                            : w >= 340
+                                                ? 2
+                                                : 1;
+                                    return GridView.builder(
+                                      shrinkWrap: true,
+                                      physics:
+                                          const NeverScrollableScrollPhysics(),
+                                      itemCount: imagenes.length,
+                                      gridDelegate:
+                                          SliverGridDelegateWithFixedCrossAxisCount(
+                                        crossAxisCount: cols,
+                                        crossAxisSpacing: AppSpacing.sm,
+                                        mainAxisSpacing: AppSpacing.sm,
+                                        childAspectRatio: 1.28,
+                                      ),
+                                      itemBuilder: (_, imgIndex) {
+                                        final imgUrl =
+                                            imagenes[imgIndex].toString();
+                                        return MediaCard(
+                                          url: _buildImageUrl(imgUrl),
+                                          onDelete: () =>
+                                              _deleteImage(index, imgIndex),
+                                        );
+                                      },
+                                    );
+                                  },
+                                ),
+                            ],
+                          ),
                         ),
-                      ),
-                    );
-                  }),
-              ],
-            );
-          },
-        ),
-
-        // Overlay de carga mientras se sube la imagen
-        if (_isUploading)
-          Container(
-            color: Colors.black54,
-            child: const Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  CircularProgressIndicator(color: Colors.white),
-                  SizedBox(height: 16),
-                  Text(
-                    'Subiendo imagen...',
-                    style: TextStyle(color: Colors.white, fontSize: 16),
-                  ),
+                      );
+                    }),
                 ],
               ),
             ),
           ),
-      ],
+        );
+      },
     );
   }
 }

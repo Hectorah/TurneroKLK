@@ -5,15 +5,17 @@ import '../../../core/services/queue_manager.dart';
 import '../../../core/services/role_service.dart';
 import '../../../core/utils/responsive_utils.dart';
 import '../../../theme/app_colors.dart';
+import '../../../theme/app_theme.dart';
+import '../../../widgets/common/common_widgets.dart';
 import '../../role_selection/presentation/role_selection_screen.dart';
 import 'areas_form_widget.dart';
 import 'publicidad_form_widget.dart';
 import 'system_config_form_widget.dart';
 import 'vitrina_form_widget.dart';
 
-/// Panel de Control unificado con identidad visual distintiva.
-/// Conserva la línea visual original e integra mostradores, cola en vivo,
-/// acciones de vendedor (rellamar, atender, saltar, pausar) y parametrización del sistema.
+/// Panel de Control unificado bajo Material 3 y grilla de 8px.
+/// Separa claramente Operación (vista accionable), Áreas, Gestión de Área,
+/// Medios (Vitrina y Publicidad) y Parametrización del Sistema.
 class ControlPanelScreen extends StatefulWidget {
   final RoleService roleService;
   final QueueManager queueManager;
@@ -37,14 +39,6 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
   bool _isCalling = false;
   String _selectedAreaId = 'general';
   String? _selectedMostrador;
-
-  static const Color _systemTeal = Color(0xFF0D9488);
-  static const Color _systemSlate = Color(0xFF475569);
-  static const Color _systemStone = Color(0xFFF5F5F4);
-  Color get _primary => AppColors.primary;
-  static const Color _systemEmerald = Color(0xFF10B981);
-  static const Color _systemRose = Color(0xFFEC4899);
-  static const Color _systemAmber = Color(0xFFF59E0B);
 
   @override
   void initState() {
@@ -92,12 +86,7 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
     if (!mounted) return;
     final err = widget.queueManager.lastErrorNotifier.value;
     if (err != null && err.isNotEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(err, style: const TextStyle(fontWeight: FontWeight.bold)),
-          backgroundColor: const Color(0xFFD32F2F),
-        ),
-      );
+      AppSnackBar.show(context, message: err, type: AppFeedbackType.error);
       widget.queueManager.lastErrorNotifier.value = null;
     }
   }
@@ -138,14 +127,10 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
     if (sysConfig.features.mostradores &&
         areaMostradores.length > 1 &&
         (resolvedMostrador == null || resolvedMostrador.isEmpty)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Selecciona un mostrador de esta área antes de llamar el turno',
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-          ),
-          backgroundColor: _systemAmber,
-        ),
+      AppSnackBar.show(
+        context,
+        message: 'Selecciona un mostrador de esta área antes de llamar el turno.',
+        type: AppFeedbackType.warning,
       );
       return;
     }
@@ -166,27 +151,13 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
 
       if (advanced) {
         HapticFeedback.mediumImpact();
-      } else {
+      } else if (context.mounted) {
         HapticFeedback.vibrate();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'No hay más clientes en espera en la cola',
-              style: TextStyle(
-                fontSize: context.isTabletOrTv ? context.sp(1.6) : context.sp(2.8),
-                fontWeight: FontWeight.bold,
-                color: Colors.white,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            backgroundColor: const Color(0xFFD32F2F),
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-            ),
-            margin: EdgeInsets.all(context.sp(2.0)),
-            duration: const Duration(seconds: 2),
-          ),
+        AppSnackBar.show(
+          context,
+          message: 'No hay clientes en espera en la cola.',
+          type: AppFeedbackType.warning,
+          duration: const Duration(seconds: 2),
         );
       }
     });
@@ -198,10 +169,10 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
     final int maxNum = widget.queueManager.maxTicketNumber;
     final int? ticketNum = int.tryParse(val);
     if (ticketNum == null || ticketNum < 0 || ticketNum > maxNum) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Ingrese un número de turno válido (1-$maxNum)'),
-        ),
+      AppSnackBar.show(
+        context,
+        message: 'Ingresa un número de turno válido (1-$maxNum).',
+        type: AppFeedbackType.error,
       );
       return;
     }
@@ -215,49 +186,37 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
     FocusScope.of(context).unfocus();
     HapticFeedback.heavyImpact();
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Turno forzado manualmente al número $ticketNum'),
-        backgroundColor: AppColors.success,
-      ),
+    AppSnackBar.show(
+      context,
+      message: 'Turno actualizado manualmente al número $ticketNum.',
+      type: AppFeedbackType.success,
     );
   }
 
-  void _handleResetQueue(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (BuildContext ctx) {
-        return AlertDialog(
-          title: const Text('Reiniciar Cola'),
-          content: const Text(
-            '¿Está seguro de que desea reiniciar la numeración de los turnos a cero?',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('CANCELAR'),
-            ),
-            TextButton(
-              onPressed: () {
-                widget.queueManager.resetQueue();
-                Navigator.pop(ctx);
-                HapticFeedback.heavyImpact();
-              },
-              child: Text(
-                'REINICIAR',
-                style: TextStyle(color: AppColors.error),
-              ),
-            ),
-          ],
-        );
-      },
+  Future<void> _handleResetQueue(BuildContext context) async {
+    final confirmed = await ConfirmDialog.show(
+      context,
+      title: 'Reiniciar Cola',
+      message:
+          '¿Deseas reiniciar la numeración de los turnos a cero? Las estadísticas históricas se mantendrán intactas.',
+      confirmLabel: 'Reiniciar',
+      icon: Icons.restart_alt_rounded,
     );
+    if (confirmed && context.mounted) {
+      widget.queueManager.resetQueue();
+      HapticFeedback.heavyImpact();
+      AppSnackBar.show(
+        context,
+        message: 'Numeración de cola reiniciada a cero.',
+        type: AppFeedbackType.success,
+      );
+    }
   }
 
   void _resetDeviceRole(BuildContext context) async {
     HapticFeedback.heavyImpact();
     await widget.roleService.clearRole();
-    if (!mounted) return;
+    if (!context.mounted) return;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(
         builder: (_) => RoleSelectionScreen(
@@ -280,7 +239,6 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
           key: ValueKey('tabs_$tabCount'),
           length: tabCount,
           child: Scaffold(
-            backgroundColor: _systemStone,
             appBar: _buildCustomAppBar(context, sysConfig, showVitrinaTab),
             body: SafeArea(
               child: TabBarView(
@@ -306,11 +264,10 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
     SystemConfig sysConfig,
     bool showVitrinaTab,
   ) {
+    final Color primary = Theme.of(context).colorScheme.primary;
+    final TextTheme textTheme = Theme.of(context).textTheme;
+
     return AppBar(
-      backgroundColor: Colors.white,
-      elevation: 2,
-      shadowColor: Colors.black.withValues(alpha: 0.05),
-      iconTheme: IconThemeData(color: _systemSlate),
       leading: IconButton(
         icon: const Icon(Icons.arrow_back_rounded),
         tooltip: 'Cambiar rol',
@@ -325,37 +282,24 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
               width: 36,
               height: 36,
               decoration: BoxDecoration(
-                color: _primary.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(8),
+                color: primary.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(AppRadius.sm),
               ),
-              child: Icon(
-                Icons.control_camera_rounded,
-                color: _primary,
-                size: 20,
-              ),
+              child: Icon(Icons.tune_rounded, color: primary, size: 20),
             ),
-            SizedBox(width: context.wp(2)),
+            const SizedBox(width: AppSpacing.sm),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'PANEL DE CONTROL',
-                    style: TextStyle(
-                      fontSize: context.isTabletOrTv ? 20 : 18,
-                      fontWeight: FontWeight.w800,
-                      color: _primary,
-                      letterSpacing: 0.8,
-                    ),
+                    'Panel de Control',
+                    style: textTheme.titleLarge?.copyWith(color: primary),
                     overflow: TextOverflow.ellipsis,
                   ),
                   Text(
-                    '${sysConfig.storeName} • Gestión operativa',
-                    style: TextStyle(
-                      fontSize: context.isTabletOrTv ? 13 : 12.5,
-                      color: _systemSlate.withValues(alpha: 0.75),
-                      fontWeight: FontWeight.w500,
-                    ),
+                    sysConfig.storeName,
+                    style: textTheme.bodySmall,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ],
@@ -370,78 +314,112 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
             valueListenable: widget.queueManager.pausadoNotifier,
             builder: (context, isPaused, _) {
               return Padding(
-                padding: const EdgeInsets.only(right: 12),
+                padding: const EdgeInsets.only(right: AppSpacing.sm),
                 child: ActionChip(
                   avatar: Icon(
                     isPaused ? Icons.play_arrow_rounded : Icons.pause_rounded,
-                    color: isPaused ? Colors.white : _systemAmber,
+                    color: isPaused ? Colors.white : AppColors.warning,
                     size: 18,
                   ),
                   label: Text(
-                    isPaused ? 'REANUDAR' : 'PAUSAR',
+                    isPaused ? 'Reanudar' : 'Pausar',
                     style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
-                      color: isPaused ? Colors.white : _systemAmber,
+                      fontWeight: FontWeight.w700,
+                      color: isPaused ? Colors.white : AppColors.warning,
                     ),
                   ),
-                  backgroundColor: isPaused ? _systemAmber : _systemAmber.withValues(alpha: 0.12),
+                  backgroundColor: isPaused
+                      ? AppColors.warning
+                      : AppColors.warningSoft,
+                  side: BorderSide(
+                    color: AppColors.warning.withValues(alpha: 0.4),
+                  ),
                   onPressed: () => widget.queueManager.togglePausa(),
                 ),
               );
             },
           ),
       ],
-      bottom: _buildCustomTabBar(context, showVitrinaTab),
+      bottom: _buildCustomTabBar(context, showVitrinaTab, primary),
     );
   }
 
-  PreferredSizeWidget _buildCustomTabBar(BuildContext context, bool showVitrinaTab) {
-    final bool isWide = context.isTabletOrTv;
+  PreferredSizeWidget _buildCustomTabBar(
+    BuildContext context,
+    bool showVitrinaTab,
+    Color primary,
+  ) {
     return PreferredSize(
-      preferredSize: const Size.fromHeight(54),
-      child: Container(
-        decoration: BoxDecoration(
-          color: Colors.white,
-          border: Border(
-            bottom: BorderSide(
-              color: _systemSlate.withValues(alpha: 0.1),
-              width: 1,
+      preferredSize: const Size.fromHeight(56),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final bool isWide = constraints.maxWidth >= 720;
+          return Container(
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              border: Border(
+                bottom: BorderSide(color: AppColors.border, width: 1),
+              ),
             ),
-          ),
-        ),
-        child: TabBar(
-          isScrollable: !isWide,
-          tabAlignment: isWide ? TabAlignment.fill : TabAlignment.start,
-          labelColor: _primary,
-          unselectedLabelColor: _systemSlate.withValues(alpha: 0.65),
-          indicatorColor: _primary,
-          indicatorSize: TabBarIndicatorSize.tab,
-          indicatorWeight: 3.0,
-          labelStyle: const TextStyle(
-            fontWeight: FontWeight.w700,
-            fontSize: 13,
-            letterSpacing: 0.3,
-          ),
-          tabs: [
-            const Tab(icon: Icon(Icons.play_circle_fill_rounded, size: 20), text: 'OPERACIÓN'),
-            const Tab(icon: Icon(Icons.category_rounded, size: 20), text: 'ÁREAS'),
-            const Tab(icon: Icon(Icons.settings_rounded, size: 20), text: 'GESTIÓN'),
-            if (showVitrinaTab)
-              const Tab(icon: Icon(Icons.storefront_rounded, size: 20), text: 'VITRINA'),
-            const Tab(icon: Icon(Icons.ads_click_rounded, size: 20), text: 'PUBLICIDAD'),
-            const Tab(icon: Icon(Icons.tune_rounded, size: 20), text: 'SISTEMA'),
-          ],
-        ),
+            child: TabBar(
+              isScrollable: !isWide,
+              tabAlignment: isWide ? TabAlignment.fill : TabAlignment.start,
+              labelColor: primary,
+              unselectedLabelColor: AppColors.textMuted,
+              indicatorColor: primary,
+              indicatorSize: TabBarIndicatorSize.tab,
+              indicatorWeight: 3.0,
+              labelStyle: const TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 12.5,
+                letterSpacing: 0.2,
+              ),
+              tabs: [
+                const Tab(
+                  icon: Icon(Icons.play_circle_fill_rounded, size: 20),
+                  text: 'Operación',
+                ),
+                const Tab(
+                  icon: Icon(Icons.category_rounded, size: 20),
+                  text: 'Áreas',
+                ),
+                const Tab(
+                  icon: Icon(Icons.settings_rounded, size: 20),
+                  text: 'Gestión',
+                ),
+                if (showVitrinaTab)
+                  const Tab(
+                    icon: Icon(Icons.storefront_rounded, size: 20),
+                    text: 'Vitrina',
+                  ),
+                const Tab(
+                  icon: Icon(Icons.campaign_rounded, size: 20),
+                  text: 'Publicidad',
+                ),
+                const Tab(
+                  icon: Icon(Icons.admin_panel_settings_rounded, size: 20),
+                  text: 'Sistema',
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
 
   Widget _buildOperationTab(BuildContext context, SystemConfig sysConfig) {
+    final Color primary = Theme.of(context).colorScheme.primary;
     return ValueListenableBuilder<List<dynamic>>(
       valueListenable: widget.queueManager.areasNotifier,
       builder: (context, areas, _) {
-        if (areas.isEmpty) return _buildLoadingState();
+        if (areas.isEmpty) {
+          return const EmptyStateWidget(
+            icon: Icons.category_outlined,
+            title: 'Sin áreas configuradas',
+            subtitle: 'Crea al menos un área en la pestaña Áreas.',
+          );
+        }
 
         if (!areas.any((a) => a['id'] == _selectedAreaId)) {
           _selectedAreaId = areas.first['id'];
@@ -462,56 +440,76 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
                 colaGlobal.where((c) => c['areaId'] == _selectedAreaId).toList();
             final int queueCount = areaQueue.isNotEmpty ? areaQueue.length : pending;
 
-            return SingleChildScrollView(
-              padding: EdgeInsets.all(context.isTabletOrTv ? 20 : 14),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 1000),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // Selectores de Área y Mostrador (en columna en móvil APK para máxima claridad)
-                      if (sysConfig.features.mostradores)
-                        if (context.isTabletOrTv)
-                          Row(
-                            children: [
-                              Expanded(child: _buildAreaSelector(context, areas)),
-                              const SizedBox(width: 12),
-                              Expanded(child: _buildMostradorSelector(context)),
-                            ],
-                          )
-                        else ...[
-                          _buildAreaSelector(context, areas),
-                          const SizedBox(height: 10),
-                          _buildMostradorSelector(context),
-                        ]
-                      else
-                        _buildAreaSelector(context, areas),
+            return LayoutBuilder(
+              builder: (context, constraints) {
+                final bool isWide = constraints.maxWidth >= 680;
+                return SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 960),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (sysConfig.features.mostradores)
+                            if (isWide)
+                              Row(
+                                children: [
+                                  Expanded(
+                                      child: _buildAreaDropdown(context, areas)),
+                                  const SizedBox(width: AppSpacing.sm),
+                                  Expanded(
+                                      child: _buildMostradorDropdown(context)),
+                                ],
+                              )
+                            else ...[
+                              _buildAreaDropdown(context, areas),
+                              const SizedBox(height: AppSpacing.sm),
+                              _buildMostradorDropdown(context),
+                            ]
+                          else
+                            _buildAreaDropdown(context, areas),
 
-                      SizedBox(height: context.hp(2)),
-                      _buildCurrentTicketCard(
-                        context,
-                        currentTicket,
-                        queueCount,
-                        lastTicket,
-                        maxNum,
+                          const SizedBox(height: AppSpacing.md),
+                          _buildCurrentTicketCard(
+                            context,
+                            primary,
+                            currentTicket,
+                            queueCount,
+                            lastTicket,
+                            maxNum,
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          _buildCallNextButton(
+                            context,
+                            queueCount,
+                            currentTicket,
+                            maxNum,
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                          _buildQuickActionRow(
+                            context,
+                            primary,
+                            currentTicket,
+                            sysConfig,
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          _buildStatsCard(context, primary),
+                          if (areaQueue.isNotEmpty) ...[
+                            const SizedBox(height: AppSpacing.md),
+                            _buildWaitingQueueCard(context, primary, areaQueue),
+                          ],
+                          const SizedBox(height: AppSpacing.md),
+                          _buildEmergencyControls(context, maxNum),
+                          const SizedBox(height: AppSpacing.lg),
+                        ],
                       ),
-                      SizedBox(height: context.hp(2)),
-                      _buildCallNextButton(context, queueCount, currentTicket, maxNum),
-                      SizedBox(height: context.hp(1.5)),
-                      _buildQuickActionRow(context, currentTicket, sysConfig),
-                      SizedBox(height: context.hp(2)),
-                      _buildStatsCard(context),
-                      if (areaQueue.isNotEmpty) ...[
-                        SizedBox(height: context.hp(2)),
-                        _buildWaitingQueueCard(context, areaQueue),
-                      ],
-                      SizedBox(height: context.hp(2)),
-                      _buildEmergencyControls(context, maxNum),
-                    ],
+                    ),
                   ),
-                ),
-              ),
+                );
+              },
             );
           },
         );
@@ -519,58 +517,36 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
     );
   }
 
-  Widget _buildAreaSelector(BuildContext context, List<dynamic> areas) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
+  Widget _buildAreaDropdown(BuildContext context, List<dynamic> areas) {
+    return DropdownButtonFormField<String>(
+      initialValue: _selectedAreaId,
+      isExpanded: true,
+      decoration: const InputDecoration(
+        labelText: 'Área de Atención',
+        prefixIcon: Icon(Icons.location_on_rounded),
       ),
-      child: Row(
-        children: [
-          Icon(Icons.location_on_rounded, color: _primary, size: 22),
-          const SizedBox(width: 8),
-          Expanded(
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<String>(
-                value: _selectedAreaId,
-                isExpanded: true,
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: _systemSlate,
-                ),
-                items: areas.map((a) {
-                  return DropdownMenuItem<String>(
-                    value: a['id'],
-                    child: Text(a['nombre'].toString().toUpperCase()),
-                  );
-                }).toList(),
-                onChanged: (val) {
-                  if (val != null) {
-                    setState(() {
-                      _selectedAreaId = val;
-                      _selectedMostrador = widget.roleService.getSelectedMostrador(val);
-                    });
-                    _syncAreaUrlListener();
-                  }
-                },
-              ),
-            ),
+      items: areas.map((a) {
+        return DropdownMenuItem<String>(
+          value: a['id'],
+          child: Text(
+            a['nombre'].toString().toUpperCase(),
+            overflow: TextOverflow.ellipsis,
           ),
-        ],
-      ),
+        );
+      }).toList(),
+      onChanged: (val) {
+        if (val != null) {
+          setState(() {
+            _selectedAreaId = val;
+            _selectedMostrador = widget.roleService.getSelectedMostrador(val);
+          });
+          _syncAreaUrlListener();
+        }
+      },
     );
   }
 
-  Widget _buildMostradorSelector(BuildContext context) {
+  Widget _buildMostradorDropdown(BuildContext context) {
     return ValueListenableBuilder<List<dynamic>>(
       valueListenable: widget.queueManager.mostradoresNotifier,
       builder: (context, _, _) {
@@ -588,46 +564,25 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
           validSelection = names.first;
         }
 
-        return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.03),
-                blurRadius: 8,
-                offset: const Offset(0, 2),
-              ),
-            ],
+        return DropdownButtonFormField<String>(
+          key: ValueKey('mostrador_$_selectedAreaId'),
+          initialValue: validSelection,
+          isExpanded: true,
+          decoration: const InputDecoration(
+            labelText: 'Mostrador / Caja',
+            hintText: 'Elegir mostrador',
+            prefixIcon: Icon(Icons.point_of_sale_rounded),
           ),
-          child: Row(
-            children: [
-              const Icon(Icons.point_of_sale_rounded, color: _systemTeal, size: 22),
-              const SizedBox(width: 8),
-              Expanded(
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton<String>(
-                    value: validSelection,
-                    hint: const Text('Elegir Mostrador', style: TextStyle(fontSize: 16)),
-                    isExpanded: true,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: _systemSlate,
-                    ),
-                    items: names.map((n) {
-                      return DropdownMenuItem<String>(value: n, child: Text(n));
-                    }).toList(),
-                    onChanged: (val) {
-                      setState(() => _selectedMostrador = val);
-                      widget.roleService.saveSelectedMostrador(val, _selectedAreaId);
-                    },
-                  ),
-                ),
-              ),
-            ],
-          ),
+          items: names.map((n) {
+            return DropdownMenuItem<String>(
+              value: n,
+              child: Text(n, overflow: TextOverflow.ellipsis),
+            );
+          }).toList(),
+          onChanged: (val) {
+            setState(() => _selectedMostrador = val);
+            widget.roleService.saveSelectedMostrador(val, _selectedAreaId);
+          },
         );
       },
     );
@@ -635,95 +590,80 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
 
   Widget _buildCurrentTicketCard(
     BuildContext context,
+    Color primary,
     int currentTicket,
     int pending,
     int lastTicket,
     int maxNum,
   ) {
+    final TextTheme textTheme = Theme.of(context).textTheme;
     final String formatted = widget.queueManager.formatTicket(currentTicket);
     final String? cedula = widget.queueManager.getIdCardForTicket(currentTicket);
 
     return Card(
-      elevation: 0,
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: _primary.withValues(alpha: 0.15), width: 1.5),
-      ),
       child: Padding(
-        padding: EdgeInsets.all(context.sp(2.5)),
+        padding: const EdgeInsets.all(AppSpacing.lg),
         child: Column(
           children: [
             Text(
               'TURNO ACTUAL',
-              style: TextStyle(
-                fontSize: context.isTabletOrTv ? 16 : 15,
+              style: textTheme.bodySmall?.copyWith(
                 fontWeight: FontWeight.w800,
-                color: _systemSlate.withValues(alpha: 0.75),
                 letterSpacing: 1.2,
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.xs),
             Text(
               formatted,
               style: TextStyle(
-                fontSize: context.isTabletOrTv ? 76 : 68,
+                fontSize: context.isTabletOrTv ? 72 : 64,
                 fontWeight: FontWeight.w900,
-                color: _primary,
+                color: primary,
                 fontFamily: 'monospace',
                 height: 1.0,
               ),
             ),
             if (cedula != null && cedula.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(
-                cedula,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w700,
-                  color: _systemTeal,
-                  fontSize: 16,
-                ),
+              const SizedBox(height: AppSpacing.xs),
+              StatusBadge(
+                label: cedula,
+                color: primary,
+                icon: Icons.badge_rounded,
               ),
             ],
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.md),
             Container(
-              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 14),
+              padding: const EdgeInsets.symmetric(
+                vertical: AppSpacing.xs,
+                horizontal: AppSpacing.md,
+              ),
               decoration: BoxDecoration(
-                color: _systemSlate.withValues(alpha: 0.05),
-                borderRadius: BorderRadius.circular(8),
+                color: AppColors.background,
+                borderRadius: BorderRadius.circular(AppRadius.sm),
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.people_rounded, size: 18, color: _systemSlate.withValues(alpha: 0.6)),
-                  const SizedBox(width: 6),
-                  Text(
-                    'Clientes en espera: ',
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: _systemSlate.withValues(alpha: 0.75),
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
+                  Icon(Icons.people_rounded, size: 18, color: AppColors.textMuted),
+                  const SizedBox(width: AppSpacing.xs),
+                  Text('Clientes en espera: ', style: textTheme.bodyMedium),
                   Text(
                     pending.toString(),
-                    style: TextStyle(
-                      fontSize: 17,
-                      color: _primary,
-                      fontWeight: FontWeight.w800,
-                    ),
+                    style: textTheme.titleMedium?.copyWith(color: primary),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.sm),
             ClipRRect(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(AppRadius.sm),
               child: LinearProgressIndicator(
-                value: lastTicket > 0 ? (currentTicket / maxNum).clamp(0.0, 1.0) : 0.0,
-                minHeight: 6.0,
-                backgroundColor: _systemSlate.withValues(alpha: 0.1),
-                valueColor: AlwaysStoppedAnimation<Color>(_primary),
+                value: lastTicket > 0
+                    ? (currentTicket / maxNum).clamp(0.0, 1.0)
+                    : 0.0,
+                minHeight: 6,
+                backgroundColor: AppColors.border,
+                valueColor: AlwaysStoppedAnimation<Color>(primary),
               ),
             ),
           ],
@@ -732,8 +672,43 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
     );
   }
 
+  Widget _buildCallNextButton(
+    BuildContext context,
+    int pending,
+    int currentTicket,
+    int maxNum,
+  ) {
+    final bool disabled = pending == 0;
+    return ScaleTransition(
+      scale: _btnAnimController,
+      child: SizedBox(
+        height: 64,
+        child: ElevatedButton.icon(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: disabled ? AppColors.border : AppColors.success,
+            foregroundColor: disabled ? AppColors.textMuted : Colors.white,
+          ),
+          onPressed: disabled ? null : () => _handleCallNext(context),
+          icon: Icon(
+            _isCalling ? Icons.sync_rounded : Icons.skip_next_rounded,
+            size: 28,
+          ),
+          label: Text(
+            _isCalling
+                ? 'Llamando...'
+                : disabled
+                    ? 'Sin turnos en espera'
+                    : 'Llamar Siguiente Turno (#${(currentTicket % maxNum) + 1})',
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildQuickActionRow(
     BuildContext context,
+    Color primary,
     int currentTicket,
     SystemConfig sysConfig,
   ) {
@@ -751,18 +726,17 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
                     HapticFeedback.lightImpact();
                   }
                 : null,
-            style: OutlinedButton.styleFrom(
-              foregroundColor: _primary,
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            ),
             icon: const Icon(Icons.campaign_rounded, size: 20),
-            label: const Text('Rellamar', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+            label: const Text('Rellamar'),
           ),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: AppSpacing.xs),
         Expanded(
           child: ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF0D9488),
+              foregroundColor: Colors.white,
+            ),
             onPressed: hasActive
                 ? () {
                     widget.queueManager.finishTicket(
@@ -772,116 +746,94 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
                     HapticFeedback.mediumImpact();
                     if (sysConfig.features.autoAvanceMostrador) {
                       Future.delayed(const Duration(seconds: 3), () {
-                        if (mounted) _handleCallNext(context);
+                        if (context.mounted) _handleCallNext(context);
                       });
                     }
                   }
                 : null,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: _systemTeal,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            ),
             icon: const Icon(Icons.check_circle_outline_rounded, size: 20),
-            label: const Text('Atender', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+            label: const Text('Atender'),
           ),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: AppSpacing.xs),
         Expanded(
           child: OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.warning,
+              side: BorderSide(
+                color: AppColors.warning.withValues(alpha: 0.45),
+                width: 1.5,
+              ),
+            ),
             onPressed: hasActive
                 ? () {
                     widget.queueManager.skipTicket(_selectedAreaId);
                     HapticFeedback.lightImpact();
                   }
                 : null,
-            style: OutlinedButton.styleFrom(
-              foregroundColor: _systemAmber,
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            ),
             icon: const Icon(Icons.skip_next_rounded, size: 20),
-            label: const Text('Saltar', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+            label: const Text('Saltar'),
           ),
         ),
       ],
     );
   }
 
-  Widget _buildStatsCard(BuildContext context) {
+  Widget _buildStatsCard(BuildContext context, Color primary) {
     return ValueListenableBuilder<Map<String, dynamic>>(
       valueListenable: widget.queueManager.estadisticasNotifier,
       builder: (context, stats, _) {
         final int atendidosHoy = (stats['atendidosHoy'] as num?)?.toInt() ?? 0;
-        final int atendidosHora = (stats['atendidosEstaHora'] as num?)?.toInt() ?? 0;
-        final int esperaProm = (stats['tiempoPromedioEspera'] as num?)?.toInt() ?? 0;
+        final int atendidosHora =
+            (stats['atendidosEstaHora'] as num?)?.toInt() ?? 0;
+        final int esperaProm =
+            (stats['tiempoPromedioEspera'] as num?)?.toInt() ?? 0;
 
-        return Card(
-          elevation: 0,
-          color: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: BorderSide(color: _systemTeal.withValues(alpha: 0.18), width: 1.5),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              children: [
-                const Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.today_rounded, size: 18, color: _systemTeal),
-                    SizedBox(width: 6),
-                    Text(
-                      'MÉTRICAS DEL DÍA',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w800,
-                        color: _systemTeal,
-                        letterSpacing: 0.6,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    _miniMetric('ATENDIDOS HOY', atendidosHoy.toString(), _systemTeal),
-                    const SizedBox(width: 10),
-                    _miniMetric('ESTA HORA', atendidosHora.toString(), _primary),
-                    const SizedBox(width: 10),
-                    _miniMetric('ESPERA PROM.', '${esperaProm}s', _systemAmber),
-                  ],
-                ),
-              ],
-            ),
+        return SectionCard(
+          title: 'Métricas del Día',
+          icon: Icons.analytics_rounded,
+          accentColor: AppColors.info,
+          child: Row(
+            children: [
+              _miniMetric(context, 'Atendidos hoy', atendidosHoy.toString(), AppColors.success),
+              const SizedBox(width: AppSpacing.xs),
+              _miniMetric(context, 'Esta hora', atendidosHora.toString(), primary),
+              const SizedBox(width: AppSpacing.xs),
+              _miniMetric(context, 'Espera prom.', '${esperaProm}s', AppColors.warning),
+            ],
           ),
         );
       },
     );
   }
 
-  Widget _miniMetric(String label, String value, Color color) {
+  Widget _miniMetric(
+    BuildContext context,
+    String label,
+    String value,
+    Color color,
+  ) {
+    final TextTheme textTheme = Theme.of(context).textTheme;
     return Expanded(
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+        padding: const EdgeInsets.symmetric(
+          vertical: AppSpacing.sm,
+          horizontal: AppSpacing.xs,
+        ),
         decoration: BoxDecoration(
           color: color.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(AppRadius.md),
         ),
         child: Column(
           children: [
             Text(
               label,
-              style: TextStyle(
-                fontSize: 10,
-                color: _systemSlate.withValues(alpha: 0.75),
-                fontWeight: FontWeight.w700,
-              ),
+              style: textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w700),
               textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: AppSpacing.xxs),
             Text(
               value,
               style: TextStyle(
@@ -896,253 +848,106 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
     );
   }
 
-  Widget _buildWaitingQueueCard(BuildContext context, List<dynamic> areaQueue) {
-    return Card(
-      elevation: 0,
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: _systemSlate.withValues(alpha: 0.14)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.queue_rounded, color: _primary, size: 20),
-                const SizedBox(width: 8),
-                Text(
-                  'Cola en Espera (${areaQueue.length})',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 15,
-                    color: _primary,
-                  ),
-                ),
-              ],
-            ),
-            const Divider(height: 18),
-            ...areaQueue.take(10).map((item) {
-              final numStr = item['numeroFormateado']?.toString() ??
-                  widget.queueManager.formatTicket((item['numero'] as num?)?.toInt() ?? 0);
-              final cedula = item['cedula']?.toString() ?? '';
-              final nombre = item['nombre']?.toString() ?? 'CLIENTE';
-              return ListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                leading: CircleAvatar(
-                  backgroundColor: _primary.withValues(alpha: 0.12),
-                  child: Text(
-                    numStr,
-                    style: TextStyle(
-                      color: _primary,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
-                title: Text(
-                  nombre,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-                subtitle: Text(cedula.isNotEmpty ? 'Cédula: $cedula' : 'Turno rápido'),
-                trailing: TextButton(
-                  onPressed: () => _handleCallNext(context, ticketId: item['id']?.toString()),
-                  child: const Text('Llamar'),
-                ),
-              );
-            }),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCallNextButton(
+  Widget _buildWaitingQueueCard(
     BuildContext context,
-    int pending,
-    int currentTicket,
-    int maxNum,
+    Color primary,
+    List<dynamic> areaQueue,
   ) {
-    return ScaleTransition(
-      scale: _btnAnimController,
-      child: Card(
-        elevation: 0,
-        color: Colors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(
-            color: pending == 0
-                ? _systemSlate.withValues(alpha: 0.15)
-                : _systemEmerald.withValues(alpha: 0.3),
-            width: 1.5,
-          ),
-        ),
-        child: InkWell(
-          onTap: pending == 0 ? null : () => _handleCallNext(context),
-          borderRadius: BorderRadius.circular(16),
-          child: Container(
-            padding: EdgeInsets.all(context.sp(2.6)),
-            decoration: BoxDecoration(
-              color: pending == 0
-                  ? _systemSlate.withValues(alpha: 0.05)
-                  : _systemEmerald.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Column(
-              children: [
-                Container(
-                  width: 60,
-                  height: 60,
-                  decoration: BoxDecoration(
-                    color: pending == 0
-                        ? _systemSlate.withValues(alpha: 0.15)
-                        : _systemEmerald.withValues(alpha: 0.2),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    _isCalling ? Icons.sync_rounded : Icons.skip_next_rounded,
-                    size: 32,
-                    color: pending == 0 ? _systemSlate.withValues(alpha: 0.5) : _systemEmerald,
-                  ),
+    return SectionCard(
+      title: 'Cola en Espera (${areaQueue.length})',
+      subtitle: 'Clientes registrados en el área actual',
+      icon: Icons.queue_rounded,
+      accentColor: primary,
+      collapsible: true,
+      initiallyExpanded: true,
+      child: Column(
+        children: areaQueue.take(10).map((item) {
+          final numStr = item['numeroFormateado']?.toString() ??
+              widget.queueManager.formatTicket(
+                (item['numero'] as num?)?.toInt() ?? 0,
+              );
+          final cedula = item['cedula']?.toString() ?? '';
+          final nombre = item['nombre']?.toString() ?? 'CLIENTE';
+          return ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: CircleAvatar(
+              backgroundColor: primary.withValues(alpha: 0.12),
+              child: Text(
+                numStr,
+                style: TextStyle(
+                  color: primary,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 13,
                 ),
-                const SizedBox(height: 12),
-                Text(
-                  _isCalling
-                      ? 'LLAMANDO...'
-                      : pending == 0
-                          ? 'SIN TURNOS EN ESPERA'
-                          : 'LLAMAR SIGUIENTE TURNO',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: context.isTabletOrTv ? 18 : 16,
-                    fontWeight: FontWeight.w800,
-                    color: pending == 0 ? _systemSlate.withValues(alpha: 0.6) : _systemEmerald,
-                  ),
-                ),
-                if (pending > 0 && !_isCalling) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    'Próximo: Turno #${(currentTicket % maxNum) + 1}',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: _systemSlate.withValues(alpha: 0.7),
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ],
-              ],
+              ),
             ),
-          ),
-        ),
+            title: Text(
+              nombre,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+            subtitle: Text(cedula.isNotEmpty ? 'Cédula: $cedula' : 'Turno rápido'),
+            trailing: TextButton(
+              onPressed: () =>
+                  _handleCallNext(context, ticketId: item['id']?.toString()),
+              child: const Text('Llamar'),
+            ),
+          );
+        }).toList(),
       ),
     );
   }
 
   Widget _buildEmergencyControls(BuildContext context, int maxNum) {
-    return Card(
-      elevation: 0,
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: _systemRose.withValues(alpha: 0.2), width: 1.5),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Row(
-              children: [
-                Icon(Icons.warning_rounded, color: _systemRose, size: 20),
-                SizedBox(width: 8),
-                Text(
-                  'CONTROLES DE EMERGENCIA',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: _systemRose,
-                    letterSpacing: 0.5,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    decoration: BoxDecoration(
-                      color: _systemSlate.withValues(alpha: 0.05),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: _systemRose.withValues(alpha: 0.2)),
-                    ),
-                    child: TextField(
-                      controller: _manualTicketController,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        color: _systemRose,
-                      ),
-                      decoration: InputDecoration(
-                        hintText: '00',
-                        hintStyle: TextStyle(color: _systemRose.withValues(alpha: 0.4)),
-                        border: InputBorder.none,
-                        isDense: true,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Container(
-                  decoration: BoxDecoration(
-                    color: _systemRose.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: IconButton(
-                    onPressed: () => _handleManualCall(context),
-                    icon: const Icon(Icons.arrow_forward_rounded, color: _systemRose),
-                    tooltip: 'Forzar turno',
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Ingresa un número (1-$maxNum) para forzar el turno actual',
-              style: TextStyle(fontSize: 12, color: _systemSlate.withValues(alpha: 0.6)),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildLoadingState() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+    return SectionCard(
+      title: 'Control Manual de Emergencia',
+      subtitle: 'Forzar un número específico (1-$maxNum)',
+      icon: Icons.warning_amber_rounded,
+      accentColor: AppColors.error,
+      collapsible: true,
+      initiallyExpanded: false,
+      child: Row(
         children: [
-          CircularProgressIndicator(color: _primary),
-          const SizedBox(height: 16),
-          const Text('Cargando áreas...', style: TextStyle(color: _systemSlate)),
+          Expanded(
+            child: TextFormField(
+              controller: _manualTicketController,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              textAlign: TextAlign.center,
+              decoration: InputDecoration(
+                labelText: 'Número de turno',
+                hintText: '1-$maxNum',
+              ),
+              onFieldSubmitted: (_) => _handleManualCall(context),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.error,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => _handleManualCall(context),
+            icon: const Icon(Icons.arrow_forward_rounded),
+            label: const Text('Forzar'),
+          ),
         ],
       ),
     );
   }
 
-  /// Pestaña de Gestión Comercial (restaurada y parametrizada por área).
+  /// Pestaña de Gestión Comercial por Área con revelación progresiva.
   Widget _buildCommercialTab(BuildContext context) {
+    final Color primary = Theme.of(context).colorScheme.primary;
     return ValueListenableBuilder<List<dynamic>>(
       valueListenable: widget.queueManager.areasNotifier,
       builder: (context, areas, _) {
-        if (areas.isEmpty) return _buildLoadingState();
+        if (areas.isEmpty) {
+          return const EmptyStateWidget(
+            icon: Icons.category_outlined,
+            title: 'Sin áreas disponibles',
+            subtitle: 'Agrega un área para configurar sus reglas.',
+          );
+        }
 
         final selectedArea = Map<String, dynamic>.from(
           areas.firstWhere(
@@ -1151,93 +956,92 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
           ),
         );
 
-        final bool isKioskEnabled = (selectedArea['kioskEnabled'] as bool?) ?? true;
+        final bool isKioskEnabled =
+            (selectedArea['kioskEnabled'] as bool?) ?? true;
         final bool apiEnabled = (selectedArea['apiEnabled'] as bool?) ?? false;
-        final String areaNombre = (selectedArea['nombre'] as String?) ?? _selectedAreaId;
+        final String areaNombre =
+            (selectedArea['nombre'] as String?) ?? _selectedAreaId;
 
         return SingleChildScrollView(
-          padding: const EdgeInsets.all(16.0),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: const EdgeInsets.all(AppSpacing.md),
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 800),
+              constraints: const BoxConstraints(maxWidth: 760),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _buildAreaSelector(context, areas),
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Icon(Icons.location_on_rounded, color: _primary, size: 18),
-                      const SizedBox(width: 6),
-                      Text(
-                        'Configuración para: $areaNombre',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: _primary,
-                          fontSize: 14,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
+                  _buildAreaDropdown(context, areas),
+                  const SizedBox(height: AppSpacing.md),
 
-                  // API de Validación por Área
-                  Card(
-                    elevation: 0,
-                    color: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      side: BorderSide(color: _systemSlate.withValues(alpha: 0.14)),
+                  // Estado del Kiosco
+                  SectionCard(
+                    title: 'Disponibilidad del Kiosco',
+                    subtitle: 'Control de cola para "$areaNombre"',
+                    icon: Icons.point_of_sale_rounded,
+                    accentColor:
+                        isKioskEnabled ? AppColors.success : AppColors.error,
+                    trailing: StatusBadge(
+                      label: isKioskEnabled ? 'Habilitado' : 'Suspendido',
+                      color:
+                          isKioskEnabled ? AppColors.success : AppColors.error,
                     ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(16.0),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Icon(
-                                Icons.api_rounded,
-                                color: apiEnabled ? AppColors.success : Colors.grey,
-                              ),
-                              const SizedBox(width: 8),
-                              const Expanded(
-                                child: Text(
-                                  'Validación de Clientes por API Externa',
-                                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                                ),
-                              ),
-                              Switch(
-                                value: apiEnabled,
-                                activeThumbColor: AppColors.success,
-                                onChanged: (val) {
-                                  widget.queueManager.updateApiConfig(
-                                    _selectedAreaId,
-                                    val,
-                                    _apiUrlController.text.trim(),
-                                  );
-                                  HapticFeedback.mediumImpact();
-                                },
-                              ),
-                            ],
-                          ),
-                          if (apiEnabled) ...[
-                            const SizedBox(height: 12),
-                            TextField(
-                              controller: _apiUrlController,
-                              decoration: const InputDecoration(
-                                labelText: 'URL del Endpoint API',
-                                hintText: 'https://api.tienda.com/clientes?cedula=',
-                                border: OutlineInputBorder(),
-                              ),
+                    child: SettingSwitchTile(
+                      title: 'Aceptar nuevos clientes en Kiosco',
+                      subtitle:
+                          'Habilita o suspende la emisión de tickets en tiempo real.',
+                      value: isKioskEnabled,
+                      activeColor: AppColors.success,
+                      onChanged: (val) {
+                        widget.queueManager.setKioskEnabled(_selectedAreaId, val);
+                        HapticFeedback.mediumImpact();
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+
+                  // API Externa (Revelación progresiva)
+                  SectionCard(
+                    title: 'Validación Externa por API',
+                    subtitle: 'Consulta automática de cliente por cédula',
+                    icon: Icons.api_rounded,
+                    accentColor: apiEnabled ? AppColors.success : primary,
+                    collapsible: true,
+                    initiallyExpanded: apiEnabled,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SettingSwitchTile(
+                          title: 'Activar consulta API para esta área',
+                          subtitle:
+                              'Si está desactivado, usa la base local o SQL Server.',
+                          value: apiEnabled,
+                          activeColor: AppColors.success,
+                          onChanged: (val) {
+                            widget.queueManager.updateApiConfig(
+                              _selectedAreaId,
+                              val,
+                              _apiUrlController.text.trim(),
+                            );
+                            HapticFeedback.mediumImpact();
+                          },
+                        ),
+                        if (apiEnabled) ...[
+                          const SizedBox(height: AppSpacing.sm),
+                          TextFormField(
+                            controller: _apiUrlController,
+                            decoration: const InputDecoration(
+                              labelText: 'URL del Endpoint API',
+                              hintText:
+                                  'https://api.tienda.com/clientes?cedula=',
+                              prefixIcon: Icon(Icons.link_rounded),
                             ),
-                            const SizedBox(height: 10),
-                            ElevatedButton.icon(
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: ElevatedButton.icon(
                               icon: const Icon(Icons.save_rounded),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: _primary,
-                                foregroundColor: Colors.white,
-                              ),
                               onPressed: () {
                                 widget.queueManager.updateApiConfig(
                                   _selectedAreaId,
@@ -1245,96 +1049,35 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
                                   _apiUrlController.text.trim(),
                                 );
                                 FocusScope.of(context).unfocus();
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('URL guardada correctamente'),
-                                    backgroundColor: Colors.green,
-                                  ),
+                                AppSnackBar.show(
+                                  context,
+                                  message: 'URL de validación guardada.',
+                                  type: AppFeedbackType.success,
                                 );
                               },
                               label: const Text('Guardar URL'),
                             ),
-                          ],
+                          ),
                         ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Horario del Kiosco por Área
-                  Card(
-                    elevation: 0,
-                    color: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      side: BorderSide(color: _systemSlate.withValues(alpha: 0.14)),
-                    ),
-                    child: Column(
-                      children: [
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          decoration: BoxDecoration(
-                            color: isKioskEnabled
-                                ? AppColors.success.withValues(alpha: 0.15)
-                                : AppColors.error.withValues(alpha: 0.15),
-                            borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                isKioskEnabled
-                                    ? Icons.check_circle_rounded
-                                    : Icons.do_not_disturb_on_rounded,
-                                color: isKioskEnabled ? AppColors.success : AppColors.error,
-                                size: 18,
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                isKioskEnabled ? 'KIOSCO HABILITADO' : 'KIOSCO SUSPENDIDO',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  color: isKioskEnabled ? AppColors.success : AppColors.error,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        SwitchListTile(
-                          title: const Text('Horario del Kiosco',
-                              style: TextStyle(fontWeight: FontWeight.bold)),
-                          subtitle: Text(
-                            'Habilita o suspende la cola de "$areaNombre" en tiempo real.',
-                          ),
-                          value: isKioskEnabled,
-                          activeThumbColor: AppColors.success,
-                          onChanged: (val) {
-                            widget.queueManager.setKioskEnabled(_selectedAreaId, val);
-                            HapticFeedback.mediumImpact();
-                          },
-                        ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: AppSpacing.lg),
 
                   // Reinicio Diario
-                  ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.error,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
+                  SectionCard(
+                    title: 'Cierre de Jornada',
+                    subtitle: 'Reinicia los contadores de tickets a cero',
+                    icon: Icons.restart_alt_rounded,
+                    accentColor: AppColors.error,
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.error,
+                        foregroundColor: Colors.white,
                       ),
-                    ),
-                    onPressed: () => _handleResetQueue(context),
-                    icon: const Icon(Icons.restart_alt_rounded),
-                    label: const Text(
-                      'REINICIAR COLA (CIERRE DIARIO)',
-                      style: TextStyle(fontWeight: FontWeight.bold),
+                      onPressed: () => _handleResetQueue(context),
+                      icon: const Icon(Icons.restart_alt_rounded),
+                      label: const Text('Reiniciar Cola (Cierre Diario)'),
                     ),
                   ),
                 ],
