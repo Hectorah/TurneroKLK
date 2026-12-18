@@ -12,10 +12,14 @@ class DynamicStoreLogo extends StatelessWidget {
   /// Radio de borde (por defecto 8).
   final double borderRadius;
 
+  /// Color opcional para tintar logos monocromáticos (ej. blanco sobre fondo oscuro).
+  final Color? color;
+
   const DynamicStoreLogo({
     super.key,
     required this.height,
     this.borderRadius = 8.0,
+    this.color,
   });
 
   @override
@@ -30,16 +34,18 @@ class DynamicStoreLogo extends StatelessWidget {
                   imageUrl: logoUrl,
                   height: height,
                   fit: BoxFit.contain,
+                  color: color,
+                  colorBlendMode: color != null ? BlendMode.srcIn : null,
                   placeholder: (context, url) => SizedBox(
                     height: height,
                     width: height,
-                    child: const Center(
+                    child: Center(
                       child: SizedBox(
                         width: 18,
                         height: 18,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: Color(0xFFD32F2F),
+                          color: color ?? const Color(0xFFD32F2F),
                         ),
                       ),
                     ),
@@ -48,10 +54,12 @@ class DynamicStoreLogo extends StatelessWidget {
                     'assets/logos/logo_klk.png',
                     height: height,
                     fit: BoxFit.contain,
+                    color: color,
+                    colorBlendMode: color != null ? BlendMode.srcIn : null,
                     errorBuilder: (c, e, s) => Icon(
                       Icons.store_rounded,
                       size: height * 0.7,
-                      color: const Color(0xFF24306E),
+                      color: color ?? const Color(0xFF24306E),
                     ),
                   ),
                 )
@@ -59,10 +67,12 @@ class DynamicStoreLogo extends StatelessWidget {
                   'assets/logos/logo_klk.png',
                   height: height,
                   fit: BoxFit.contain,
+                  color: color,
+                  colorBlendMode: color != null ? BlendMode.srcIn : null,
                   errorBuilder: (c, e, s) => Icon(
                     Icons.store_rounded,
                     size: height * 0.7,
-                    color: const Color(0xFF24306E),
+                    color: color ?? const Color(0xFF24306E),
                   ),
                 ),
         );

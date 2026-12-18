@@ -89,7 +89,7 @@ function getDefaultSystemConfigFromEnv() {
     features: {
       vitrina: parseBool(process.env.ENABLE_VITRINA, true),
       mostradores: parseBool(process.env.ENABLE_MOSTRADORES, true),
-      turnoRapido: parseBool(process.env.ENABLE_TURNO_RAPIDO, true),
+      turnoRapido: parseBool(process.env.ENABLE_TURNO_RAPIDO, false),
       cedulaKiosk: parseBool(process.env.ENABLE_CEDULA_KIOSK, true),
       pausaSistema: parseBool(process.env.ENABLE_PAUSA_SISTEMA, true),
       autoAvanceMostrador: parseBool(process.env.ENABLE_AUTO_AVANCE_MOSTRADOR, false),

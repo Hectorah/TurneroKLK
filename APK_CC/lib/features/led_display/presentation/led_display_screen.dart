@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'dart:async';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -54,6 +55,7 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
   @override
   void initState() {
     super.initState();
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     _audioPlayer = AudioPlayer();
     _flutterTts = FlutterTts();
 
@@ -124,6 +126,7 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
 
   @override
   void dispose() {
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     widget.queueManager.areasNotifier.removeListener(_handleAreasChange);
     widget.queueManager.lastRecallNotifier.removeListener(_handleRecallEvent);
     _animationController.dispose();

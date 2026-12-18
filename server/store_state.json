@@ -5,48 +5,20 @@
       "nombre": "Carnicería",
       "currentTicket": 0,
       "lastTicket": 0,
-      "kioskEnabled": true,
-      "apiEnabled": true,
-      "apiUrl": "http://192.168.60.79/KLKPOS_FORUM/FRONTWS.asmx/GetClienteSelectRif",
-      "ledColorPrimary": "0xFF0020F9",
-      "ledColorSecondary": "0xFFFFFFFF"
-    },
-    {
-      "id": "charcuteria",
-      "nombre": "CHARCUTERIA",
-      "currentTicket": 0,
-      "lastTicket": 0,
+      "currentMostrador": "",
       "kioskEnabled": true,
       "apiEnabled": false,
-      "apiUrl": "",
-      "ledColorPrimary": "0xFF30B948",
-      "ledColorSecondary": "0xFFFFD600"
+      "apiUrl": "http://192.168.60.79/KLKPOS_FORUM/FRONTWS.asmx/GetClienteSelectRif",
+      "ledColorPrimary": "0xFFCD1417",
+      "ledColorSecondary": "0xFFFFFFFF"
     }
   ],
   "mostradores": [
     {
-      "id": "mostrador-1",
+      "id": "mostrador-carniceria-1",
       "nombre": "Mostrador 1",
-      "areaId": "",
+      "areaId": "carniceria",
       "activo": true
-    },
-    {
-      "id": "mostrador-2",
-      "nombre": "Mostrador 2",
-      "areaId": "",
-      "activo": false
-    },
-    {
-      "id": "mostrador-3",
-      "nombre": "Mostrador 3",
-      "areaId": "",
-      "activo": false
-    },
-    {
-      "id": "mostrador-4",
-      "nombre": "Mostrador 4",
-      "areaId": "",
-      "activo": false
     }
   ],
   "kioskEnabled": true,
@@ -111,66 +83,6 @@
       "imagenUrl": "https://images.unsplash.com/photo-1551028150-64b9f398f678?w=900&h=1200&fit=crop&auto=format",
       "carrusel": "B",
       "areaId": "carniceria"
-    },
-    {
-      "id": 7,
-      "areaId": "charcuteria",
-      "tag": "OFERTA",
-      "nombre": "Bistec de Primera (CHARCUTERIA)",
-      "descripcion": "Descripción del producto Bistec de Primera",
-      "precio": "$4.50",
-      "imagenUrl": "/uploads/1786550535019-808071015.jpg",
-      "carrusel": "A"
-    },
-    {
-      "id": 8,
-      "areaId": "charcuteria",
-      "tag": "PREMIUM",
-      "nombre": "Lomo Fino Premium (CHARCUTERIA)",
-      "descripcion": "Descripción del producto Lomo Fino Premium",
-      "precio": "$8.20",
-      "imagenUrl": "/uploads/1786550549627-464982510.png",
-      "carrusel": "A"
-    },
-    {
-      "id": 9,
-      "areaId": "charcuteria",
-      "tag": "NUEVO",
-      "nombre": "Chuleta de Cerdo (CHARCUTERIA)",
-      "descripcion": "Descripción del producto Chuleta de Cerdo",
-      "precio": "$3.80",
-      "imagenUrl": "/uploads/1786550562684-824824264.jpg",
-      "carrusel": "A"
-    },
-    {
-      "id": 10,
-      "areaId": "charcuteria",
-      "tag": "ESPECIAL",
-      "nombre": "Pechuga Rellena (CHARCUTERIA)",
-      "descripcion": "Descripción del producto Pechuga Rellena",
-      "precio": "$5.50",
-      "imagenUrl": "",
-      "carrusel": "B"
-    },
-    {
-      "id": 11,
-      "areaId": "charcuteria",
-      "tag": "BBQ",
-      "nombre": "Costillas BBQ (CHARCUTERIA)",
-      "descripcion": "Descripción del producto Costillas BBQ",
-      "precio": "$7.90",
-      "imagenUrl": "",
-      "carrusel": "B"
-    },
-    {
-      "id": 12,
-      "areaId": "charcuteria",
-      "tag": "PROMO",
-      "nombre": "Filete de Cerdo (CHARCUTERIA)",
-      "descripcion": "Descripción del producto Filete de Cerdo",
-      "precio": "$9.10",
-      "imagenUrl": "",
-      "carrusel": "B"
     }
   ],
   "storeLogo": "/uploads/1786540052998-200312145.png",
@@ -204,8 +116,8 @@
   },
   "systemConfig": {
     "appTitle": "TurneroKLK",
-    "storeName": "Turnero KLK",
-    "primaryColor": "4F46E5",
+    "storeName": "Turnero",
+    "primaryColor": "24306E",
     "defaultAreaId": "general",
     "defaultAreaName": "Atención General",
     "maxTicketNumber": 99,
@@ -219,12 +131,12 @@
       "publicidad": true,
       "tvStats": true,
       "seguimientoDetallado": true,
-      "seguimientoPedidos": false
+      "seguimientoPedidos": true
     },
     "features": {
       "vitrina": true,
       "mostradores": true,
-      "turnoRapido": true,
+      "turnoRapido": false,
       "cedulaKiosk": true,
       "pausaSistema": true,
       "autoAvanceMostrador": false,
@@ -264,58 +176,14 @@
       "fechaLlamado": "2026-12-16T15:07:26.033Z"
     }
   ],
-  "historialHoy": [
-    {
-      "id": "carniceria-1797433273942-1",
-      "areaId": "carniceria",
-      "areaNombre": "Carnicería",
-      "numero": 1,
-      "numeroFormateado": "01",
-      "mostrador": "Mostrador 1",
-      "cliente": {
-        "cedula": "26596685",
-        "nombre": "CLIENTE"
-      },
-      "fechaRegistro": "2026-12-16T15:01:13.942Z",
-      "fechaLlamado": "2026-12-16T15:07:26.033Z",
-      "estado": "Atendido",
-      "tiempoEsperaSeg": 372,
-      "tiempoAtencionSeg": 11,
-      "fechaFinAtencion": "2026-12-16T15:07:36.611Z"
-    },
-    {
-      "id": "carniceria-1797433281903-2",
-      "areaId": "carniceria",
-      "areaNombre": "Carnicería",
-      "numero": 2,
-      "numeroFormateado": "02",
-      "mostrador": "Mostrador 1",
-      "cliente": {
-        "cedula": "26596685",
-        "nombre": "CLIENTE"
-      },
-      "fechaRegistro": "2026-12-16T15:01:21.903Z",
-      "fechaLlamado": "2026-12-16T15:07:39.745Z",
-      "estado": "Llamado",
-      "tiempoEsperaSeg": 378,
-      "tiempoAtencionSeg": null,
-      "fechaFinAtencion": null
-    }
-  ],
+  "historialHoy": [],
   "estadisticas": {
     "atendidosTotal": 2,
-    "atendidosHoy": 2,
-    "fechaHoy": "2026-12-16",
-    "turnosAtendidosPorHora": {
-      "11": 2
-    },
-    "tiemposEspera": [
-      372,
-      378
-    ],
-    "tiemposAtencion": [
-      11
-    ],
+    "atendidosHoy": 0,
+    "fechaHoy": "2026-12-18",
+    "turnosAtendidosPorHora": {},
+    "tiemposEspera": [],
+    "tiemposAtencion": [],
     "ultimoLlamado": "2026-12-16T15:07:39.745Z"
   }
 }

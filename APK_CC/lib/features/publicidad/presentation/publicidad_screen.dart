@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../core/services/queue_manager.dart';
@@ -79,13 +80,21 @@ class _PublicidadScreenState extends State<PublicidadScreen> {
     final Color primary = Theme.of(context).colorScheme.primary;
     final TextTheme textTheme = Theme.of(context).textTheme;
 
-    return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded),
-          tooltip: 'Volver al inicio',
-          onPressed: () => _resetDeviceRole(context),
-        ),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _resetDeviceRole(context);
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          automaticallyImplyLeading: false,
+          leading: kIsWeb
+              ? IconButton(
+                  icon: const Icon(Icons.arrow_back_rounded),
+                  tooltip: 'Volver al inicio',
+                  onPressed: () => _resetDeviceRole(context),
+                )
+              : null,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -195,6 +204,7 @@ class _PublicidadScreenState extends State<PublicidadScreen> {
           },
         ),
       ),
+    ),
     );
   }
 }

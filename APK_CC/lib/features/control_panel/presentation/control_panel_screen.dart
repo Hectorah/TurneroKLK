@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../core/models/system_config.dart';
@@ -235,22 +236,34 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
         final bool showVitrinaTab = sysConfig.features.vitrina;
         final int tabCount = showVitrinaTab ? 6 : 5;
 
-        return DefaultTabController(
-          key: ValueKey('tabs_$tabCount'),
-          length: tabCount,
-          child: Scaffold(
-            appBar: _buildCustomAppBar(context, sysConfig, showVitrinaTab),
-            body: SafeArea(
-              child: TabBarView(
-                children: [
-                  _buildOperationTab(context, sysConfig),
-                  AreasFormWidget(queueManager: widget.queueManager),
-                  _buildCommercialTab(context),
-                  if (showVitrinaTab)
-                    VitrinaFormWidget(queueManager: widget.queueManager),
-                  PublicidadFormWidget(queueManager: widget.queueManager),
-                  SystemConfigFormWidget(queueManager: widget.queueManager),
-                ],
+        return PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, _) {
+            if (didPop) return;
+            if (Navigator.of(context).canPop()) {
+              Navigator.of(context).pop();
+            } else {
+              _resetDeviceRole(context);
+            }
+          },
+          child: DefaultTabController(
+            key: ValueKey('tabs_$tabCount'),
+            length: tabCount,
+            child: Scaffold(
+              appBar: _buildCustomAppBar(context, sysConfig, showVitrinaTab),
+              body: SafeArea(
+                top: false,
+                child: TabBarView(
+                  children: [
+                    _buildOperationTab(context, sysConfig),
+                    AreasFormWidget(queueManager: widget.queueManager),
+                    _buildCommercialTab(context),
+                    if (showVitrinaTab)
+                      VitrinaFormWidget(queueManager: widget.queueManager),
+                    PublicidadFormWidget(queueManager: widget.queueManager),
+                    SystemConfigFormWidget(queueManager: widget.queueManager),
+                  ],
+                ),
               ),
             ),
           ),
@@ -265,7 +278,25 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
     bool showVitrinaTab,
   ) {
     final Color primary = Theme.of(context).colorScheme.primary;
-    final TextTheme textTheme = Theme.of(context).textTheme;
+
+    if (!kIsWeb) {
+      // En APK móvil la navegación atrás usa los gestos/botones del sistema
+      // y el header queda limpio mostrando únicamente las pestañas.
+      return AppBar(
+        automaticallyImplyLeading: false,
+        toolbarHeight: 0,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        backgroundColor: AppColors.surface,
+        surfaceTintColor: Colors.transparent,
+        systemOverlayStyle: SystemUiOverlayStyle(
+          statusBarColor: AppColors.surface,
+          statusBarIconBrightness: Brightness.dark,
+          statusBarBrightness: Brightness.light,
+        ),
+        bottom: _buildCustomTabBar(context, showVitrinaTab, primary),
+      );
+    }
 
     return AppBar(
       leading: IconButton(
@@ -273,73 +304,11 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
         tooltip: 'Cambiar rol',
         onPressed: () => _resetDeviceRole(context),
       ),
-      title: GestureDetector(
-        onLongPress: () => _resetDeviceRole(context),
-        behavior: HitTestBehavior.opaque,
-        child: Row(
-          children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: primary.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(AppRadius.sm),
-              ),
-              child: Icon(Icons.tune_rounded, color: primary, size: 20),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Panel de Control',
-                    style: textTheme.titleLarge?.copyWith(color: primary),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  Text(
-                    sysConfig.storeName,
-                    style: textTheme.bodySmall,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
+      title: Text(
+        'Panel de Control',
+        style: Theme.of(context).textTheme.titleLarge?.copyWith(color: primary),
+        overflow: TextOverflow.ellipsis,
       ),
-      actions: [
-        if (sysConfig.features.pausaSistema)
-          ValueListenableBuilder<bool>(
-            valueListenable: widget.queueManager.pausadoNotifier,
-            builder: (context, isPaused, _) {
-              return Padding(
-                padding: const EdgeInsets.only(right: AppSpacing.sm),
-                child: ActionChip(
-                  avatar: Icon(
-                    isPaused ? Icons.play_arrow_rounded : Icons.pause_rounded,
-                    color: isPaused ? Colors.white : AppColors.warning,
-                    size: 18,
-                  ),
-                  label: Text(
-                    isPaused ? 'Reanudar' : 'Pausar',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      color: isPaused ? Colors.white : AppColors.warning,
-                    ),
-                  ),
-                  backgroundColor: isPaused
-                      ? AppColors.warning
-                      : AppColors.warningSoft,
-                  side: BorderSide(
-                    color: AppColors.warning.withValues(alpha: 0.4),
-                  ),
-                  onPressed: () => widget.queueManager.togglePausa(),
-                ),
-              );
-            },
-          ),
-      ],
       bottom: _buildCustomTabBar(context, showVitrinaTab, primary),
     );
   }
@@ -349,12 +318,19 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
     bool showVitrinaTab,
     Color primary,
   ) {
+    // Se reserva espacio adaptable para ícono + etiqueta y escala de fuente del sistema.
+    final double textExtra =
+        (MediaQuery.textScalerOf(context).scale(12.0) - 12.0).clamp(0.0, 16.0);
+    final double tabBarHeight = 68.0 + textExtra;
+    final double tabHeight = 62.0 + textExtra;
+
     return PreferredSize(
-      preferredSize: const Size.fromHeight(56),
+      preferredSize: Size.fromHeight(tabBarHeight),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final bool isWide = constraints.maxWidth >= 720;
           return Container(
+            height: tabBarHeight,
             decoration: BoxDecoration(
               color: AppColors.surface,
               border: Border(
@@ -369,35 +345,48 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
               indicatorColor: primary,
               indicatorSize: TabBarIndicatorSize.tab,
               indicatorWeight: 3.0,
+              labelPadding: const EdgeInsets.symmetric(horizontal: 14),
               labelStyle: const TextStyle(
                 fontWeight: FontWeight.w700,
-                fontSize: 12.5,
-                letterSpacing: 0.2,
+                fontSize: 12,
+                letterSpacing: 0.1,
               ),
               tabs: [
-                const Tab(
-                  icon: Icon(Icons.play_circle_fill_rounded, size: 20),
+                Tab(
+                  height: tabHeight,
+                  iconMargin: const EdgeInsets.only(bottom: 4),
+                  icon: const Icon(Icons.play_circle_fill_rounded, size: 20),
                   text: 'Operación',
                 ),
-                const Tab(
-                  icon: Icon(Icons.category_rounded, size: 20),
+                Tab(
+                  height: tabHeight,
+                  iconMargin: const EdgeInsets.only(bottom: 4),
+                  icon: const Icon(Icons.category_rounded, size: 20),
                   text: 'Áreas',
                 ),
-                const Tab(
-                  icon: Icon(Icons.settings_rounded, size: 20),
+                Tab(
+                  height: tabHeight,
+                  iconMargin: const EdgeInsets.only(bottom: 4),
+                  icon: const Icon(Icons.settings_rounded, size: 20),
                   text: 'Gestión',
                 ),
                 if (showVitrinaTab)
-                  const Tab(
-                    icon: Icon(Icons.storefront_rounded, size: 20),
+                  Tab(
+                    height: tabHeight,
+                    iconMargin: const EdgeInsets.only(bottom: 4),
+                    icon: const Icon(Icons.storefront_rounded, size: 20),
                     text: 'Vitrina',
                   ),
-                const Tab(
-                  icon: Icon(Icons.campaign_rounded, size: 20),
+                Tab(
+                  height: tabHeight,
+                  iconMargin: const EdgeInsets.only(bottom: 4),
+                  icon: const Icon(Icons.campaign_rounded, size: 20),
                   text: 'Publicidad',
                 ),
-                const Tab(
-                  icon: Icon(Icons.admin_panel_settings_rounded, size: 20),
+                Tab(
+                  height: tabHeight,
+                  iconMargin: const EdgeInsets.only(bottom: 4),
+                  icon: const Icon(Icons.admin_panel_settings_rounded, size: 20),
                   text: 'Sistema',
                 ),
               ],
@@ -453,6 +442,8 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          if (sysConfig.features.pausaSistema)
+                            _buildPauseBanner(context),
                           if (sysConfig.features.mostradores)
                             if (isWide)
                               Row(
@@ -502,6 +493,10 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
                             _buildWaitingQueueCard(context, primary, areaQueue),
                           ],
                           const SizedBox(height: AppSpacing.md),
+                          if (sysConfig.features.pausaSistema) ...[
+                            _buildPauseControlCard(context),
+                            const SizedBox(height: AppSpacing.md),
+                          ],
                           _buildEmergencyControls(context, maxNum),
                           const SizedBox(height: AppSpacing.lg),
                         ],
@@ -717,6 +712,12 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
       children: [
         Expanded(
           child: OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.xs,
+                vertical: 12,
+              ),
+            ),
             onPressed: hasActive
                 ? () {
                     widget.queueManager.recallTicket(
@@ -726,8 +727,11 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
                     HapticFeedback.lightImpact();
                   }
                 : null,
-            icon: const Icon(Icons.campaign_rounded, size: 20),
-            label: const Text('Rellamar'),
+            icon: const Icon(Icons.campaign_rounded, size: 18),
+            label: const FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text('Rellamar'),
+            ),
           ),
         ),
         const SizedBox(width: AppSpacing.xs),
@@ -736,6 +740,10 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFF0D9488),
               foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.xs,
+                vertical: 12,
+              ),
             ),
             onPressed: hasActive
                 ? () {
@@ -751,8 +759,11 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
                     }
                   }
                 : null,
-            icon: const Icon(Icons.check_circle_outline_rounded, size: 20),
-            label: const Text('Atender'),
+            icon: const Icon(Icons.check_circle_outline_rounded, size: 18),
+            label: const FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text('Atender'),
+            ),
           ),
         ),
         const SizedBox(width: AppSpacing.xs),
@@ -760,6 +771,10 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
           child: OutlinedButton.icon(
             style: OutlinedButton.styleFrom(
               foregroundColor: AppColors.warning,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.xs,
+                vertical: 12,
+              ),
               side: BorderSide(
                 color: AppColors.warning.withValues(alpha: 0.45),
                 width: 1.5,
@@ -771,11 +786,89 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
                     HapticFeedback.lightImpact();
                   }
                 : null,
-            icon: const Icon(Icons.skip_next_rounded, size: 20),
-            label: const Text('Saltar'),
+            icon: const Icon(Icons.skip_next_rounded, size: 18),
+            label: const FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text('Saltar'),
+            ),
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildPauseBanner(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: widget.queueManager.pausadoNotifier,
+      builder: (context, isPaused, _) {
+        if (!isPaused) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.md),
+          child: Card(
+            color: AppColors.warningSoft,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              side: BorderSide(
+                color: AppColors.warning.withValues(alpha: 0.45),
+              ),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.sm,
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.pause_circle_filled_rounded,
+                    color: AppColors.warning,
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      'El turnero está pausado actualmente',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.warning,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                  TextButton(
+                    onPressed: () => widget.queueManager.togglePausa(),
+                    child: const Text('Reanudar'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildPauseControlCard(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: widget.queueManager.pausadoNotifier,
+      builder: (context, isPaused, _) {
+        return SectionCard(
+          title: 'Estado del Servicio',
+          subtitle: isPaused
+              ? 'Atención detenida temporalmente en los visores'
+              : 'Atención y llamados activos en tiempo real',
+          icon: isPaused
+              ? Icons.pause_circle_outline_rounded
+              : Icons.play_circle_outline_rounded,
+          accentColor: isPaused ? AppColors.warning : AppColors.success,
+          child: SettingSwitchTile(
+            title: 'Pausar atención del turnero',
+            subtitle: 'Muestra el estado en pausa en kioscos y pantallas LED',
+            icon: Icons.pause_rounded,
+            value: isPaused,
+            onChanged: (_) => widget.queueManager.togglePausa(),
+          ),
+        );
+      },
     );
   }
 
@@ -826,12 +919,14 @@ class _ControlPanelScreenState extends State<ControlPanelScreen>
         ),
         child: Column(
           children: [
-            Text(
-              label,
-              style: textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w700),
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                style: textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w700),
+                textAlign: TextAlign.center,
+                maxLines: 1,
+              ),
             ),
             const SizedBox(height: AppSpacing.xxs),
             Text(

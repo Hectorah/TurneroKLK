@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../core/services/queue_manager.dart';
@@ -124,13 +125,21 @@ class _SeguimientoDetalladoScreenState
     final bool canViewPedidos = widget
         .queueManager.systemConfigNotifier.value.screens.seguimientoPedidos;
 
-    return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded),
-          onPressed: _backToHome,
-          tooltip: 'Volver al menú',
-        ),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _backToHome();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          automaticallyImplyLeading: false,
+          leading: kIsWeb
+              ? IconButton(
+                  icon: const Icon(Icons.arrow_back_rounded),
+                  onPressed: _backToHome,
+                  tooltip: 'Volver al menú',
+                )
+              : null,
         title: Row(
           children: [
             Flexible(
@@ -247,6 +256,7 @@ class _SeguimientoDetalladoScreenState
                         ),
                       ),
       ),
+    ),
     );
   }
 

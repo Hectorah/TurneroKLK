@@ -98,7 +98,7 @@ class FeatureFlags {
   const FeatureFlags({
     this.vitrina = true,
     this.mostradores = true,
-    this.turnoRapido = true,
+    this.turnoRapido = false,
     this.cedulaKiosk = true,
     this.pausaSistema = true,
     this.autoAvanceMostrador = false,
@@ -112,7 +112,7 @@ class FeatureFlags {
     return FeatureFlags(
       vitrina: json['vitrina'] as bool? ?? true,
       mostradores: json['mostradores'] as bool? ?? true,
-      turnoRapido: json['turnoRapido'] as bool? ?? true,
+      turnoRapido: json['turnoRapido'] as bool? ?? false,
       cedulaKiosk: json['cedulaKiosk'] as bool? ?? true,
       pausaSistema: json['pausaSistema'] as bool? ?? true,
       autoAvanceMostrador: json['autoAvanceMostrador'] as bool? ?? false,

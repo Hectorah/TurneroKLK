@@ -1,0 +1,34 @@
+================================================================================
+TURNEROKLK - GUIA RAPIDA DE INSTALACION EN PRODUCCION
+================================================================================
+
+CONTENIDO DE ESTE PAQUETE:
+  - APK\TurneroKLK.apk          -> Aplicacion Android compilada (Release).
+  - Servidor\                   -> Servidor Windows + Web compilada + NSSM.
+  - MANUAL_INSTALACION.md       -> Manual tecnico completo.
+
+PASOS PARA INSTALAR EN EL SERVIDOR WINDOWS:
+  1. Instale Node.js LTS (v18 o superior) si el equipo no lo tiene:
+     https://nodejs.org/
+  2. Copie la carpeta "Servidor" a una ubicacion fija, por ejemplo:
+     C:\TurneroKLK\Servidor
+  3. (Opcional) Edite C:\TurneroKLK\Servidor\.env para ajustar puerto,
+     nombre de tienda, modulos o SQL Server.
+  4. Haga clic derecho en:
+     C:\TurneroKLK\Servidor\1_Instalar_Servicio.bat
+     y seleccione "Ejecutar como administrador".
+
+  El instalador dejara el servicio "TurneroKLK" activo, con inicio automatico
+  al prender el PC, reinicio automatico ante fallos, rotacion de logs y
+  puerto abierto en el Firewall de Windows, mostrandole la IP para conectar
+  las tablets, TVs y telefonos Android.
+
+PASOS PARA DISPOSITIVOS ANDROID:
+  1. Copie e instale APK\TurneroKLK.apk en el telefono/tablet/TV.
+  2. Ingrese la IP del servidor Windows (ej. 192.168.1.50) y puerto 8005.
+  3. Elija el rol del equipo (Kiosco, Visor LED, Panel de Control, etc.).
+
+ADMINISTRACION:
+  - Para ver estado, logs, IP o reiniciar: abra 2_Estado_y_Reinicio.bat
+  - Para desinstalar el servicio: ejecute 3_Desinstalar_Servicio.bat como Admin.
+================================================================================

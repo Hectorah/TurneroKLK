@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../core/services/queue_manager.dart';
@@ -111,13 +112,21 @@ class _TvStatsScreenState extends State<TvStatsScreen> {
     final Color primary = Theme.of(context).colorScheme.primary;
     final TextTheme textTheme = Theme.of(context).textTheme;
 
-    return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded),
-          tooltip: 'Volver al inicio',
-          onPressed: _resetDeviceRole,
-        ),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _resetDeviceRole();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          automaticallyImplyLeading: false,
+          leading: kIsWeb
+              ? IconButton(
+                  icon: const Icon(Icons.arrow_back_rounded),
+                  tooltip: 'Volver al inicio',
+                  onPressed: _resetDeviceRole,
+                )
+              : null,
         title: GestureDetector(
           onTap: _handleLogoTap,
           child: Row(
@@ -269,6 +278,7 @@ class _TvStatsScreenState extends State<TvStatsScreen> {
           ),
         ],
       ),
+    ),
     );
   }
 

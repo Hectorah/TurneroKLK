@@ -7,3 +7,9 @@ implementacion.txt
 Design
 skills
 .kiro/
+Paquete_Produccion_TurneroKLK/APK/*.apk
+Paquete_Produccion_TurneroKLK/Servidor/node_modules/
+Paquete_Produccion_TurneroKLK/Servidor/logs/
+Paquete_Produccion_TurneroKLK/Servidor/uploads/
+Paquete_Produccion_TurneroKLK/Servidor/.env
+Paquete_Produccion_TurneroKLK/Servidor/store_state.json
