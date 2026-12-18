@@ -3,13 +3,13 @@
     {
       "id": "carniceria",
       "nombre": "Carnicería",
-      "currentTicket": 0,
-      "lastTicket": 0,
-      "currentMostrador": "",
+      "currentTicket": 1,
+      "lastTicket": 3,
+      "currentMostrador": "Mostrador 1",
       "kioskEnabled": true,
       "apiEnabled": false,
       "apiUrl": "http://192.168.60.79/KLKPOS_FORUM/FRONTWS.asmx/GetClienteSelectRif",
-      "ledColorPrimary": "0xFFCD1417",
+      "ledColorPrimary": "0xFFEC0E12",
       "ledColorSecondary": "0xFFFFFFFF"
     }
   ],
@@ -85,7 +85,7 @@
       "areaId": "carniceria"
     }
   ],
-  "storeLogo": "/uploads/1786540052998-200312145.png",
+  "storeLogo": "/uploads/1797612291988-72756080.png",
   "colorsMap": {
     "primaryColor": "24306E",
     "secondaryColor": "001756",
@@ -115,7 +115,7 @@
     "transicionTipo": "fade"
   },
   "systemConfig": {
-    "appTitle": "TurneroKLK",
+    "appTitle": "Turnero",
     "storeName": "Turnero",
     "primaryColor": "24306E",
     "defaultAreaId": "general",
@@ -145,8 +145,45 @@
       "dbEnabled": false
     }
   },
-  "colaClientes": [],
+  "colaClientes": [
+    {
+      "id": "carniceria-1797611436128-2",
+      "areaId": "carniceria",
+      "areaNombre": "Carnicería",
+      "numero": 2,
+      "numeroFormateado": "02",
+      "cedula": "26596685",
+      "nombre": "CLIENTE",
+      "rapido": false,
+      "fechaRegistro": "2026-12-18T16:30:36.128Z"
+    },
+    {
+      "id": "carniceria-1797611484662-3",
+      "areaId": "carniceria",
+      "areaNombre": "Carnicería",
+      "numero": 3,
+      "numeroFormateado": "03",
+      "cedula": "26596685",
+      "nombre": "CLIENTE",
+      "rapido": false,
+      "fechaRegistro": "2026-12-18T16:31:24.662Z"
+    }
+  ],
   "historialLlamados": [
+    {
+      "id": "carniceria-1797610925720-1",
+      "areaId": "carniceria",
+      "areaNombre": "Carnicería",
+      "numero": 1,
+      "numeroFormateado": "01",
+      "mostrador": "Mostrador 1",
+      "cliente": {
+        "cedula": "30380802",
+        "nombre": "CLIENTE"
+      },
+      "fechaRegistro": "2026-12-18T16:22:05.720Z",
+      "fechaLlamado": "2026-12-18T16:22:38.433Z"
+    },
     {
       "id": "carniceria-1797433281903-2",
       "areaId": "carniceria",
@@ -176,14 +213,37 @@
       "fechaLlamado": "2026-12-16T15:07:26.033Z"
     }
   ],
-  "historialHoy": [],
+  "historialHoy": [
+    {
+      "id": "carniceria-1797610925720-1",
+      "areaId": "carniceria",
+      "areaNombre": "Carnicería",
+      "numero": 1,
+      "numeroFormateado": "01",
+      "mostrador": "Mostrador 1",
+      "cliente": {
+        "cedula": "30380802",
+        "nombre": "CLIENTE"
+      },
+      "fechaRegistro": "2026-12-18T16:22:05.720Z",
+      "fechaLlamado": "2026-12-18T16:22:38.433Z",
+      "estado": "Llamado",
+      "tiempoEsperaSeg": 33,
+      "tiempoAtencionSeg": null,
+      "fechaFinAtencion": null
+    }
+  ],
   "estadisticas": {
-    "atendidosTotal": 2,
-    "atendidosHoy": 0,
+    "atendidosTotal": 3,
+    "atendidosHoy": 1,
     "fechaHoy": "2026-12-18",
-    "turnosAtendidosPorHora": {},
-    "tiemposEspera": [],
+    "turnosAtendidosPorHora": {
+      "12": 1
+    },
+    "tiemposEspera": [
+      33
+    ],
     "tiemposAtencion": [],
-    "ultimoLlamado": "2026-12-16T15:07:39.745Z"
+    "ultimoLlamado": "2026-12-18T16:22:38.433Z"
   }
 }

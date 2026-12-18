@@ -34,7 +34,7 @@ Este paquete contiene todo lo necesario (compilado y listo para usar) para insta
    - `PORT=8005` (puerto TCP HTTP/WebSocket).
    - `APP_TITLE` y `STORE_NAME` (título y nombre visible del comercio).
    - `PRIMARY_COLOR` (color principal hexadecimal sin `#`, ej. `4F46E5`).
-   - `ENABLE_SCREEN_*` y `ENABLE_*` (habilitación de pantallas y módulos como `ENABLE_TURNO_RAPIDO=false`).
+   - `ENABLE_SCREEN_*` y `ENABLE_*` (habilitación de pantallas y módulos como `ENABLE_TURNO_RAPIDO=false`, `ENABLE_KIOSK_IDLE_CAROUSEL=true`, `KIOSK_IDLE_SECONDS=60`, `KIOSK_IDLE_SECTION_ID=`).
    - `DB_ENABLED=false` (cambiar a `true` y completar `SQL_SERVER`, `SQL_DATABASE`, `SQL_USER`, `SQL_PASSWORD` si se integrará con SQL Server / KLKPOS).
 3. Haga **clic derecho** sobre **`1_Instalar_Servicio.bat`** y seleccione **"Ejecutar como administrador"**.
 
@@ -75,10 +75,9 @@ Este paquete contiene todo lo necesario (compilado y listo para usar) para insta
      - **Panel de Control / Mostrador**: operación de llamados, creación de áreas/mostradores, gestión multimedia y parametrización del sistema.
      - **Publicidad** / **Estadísticas en Vivo** / **Seguimiento Detallado** / **Seguimiento por Pedido**.
 
-> **Nota para salir de modos de pantalla dedicada en Android:**
-> - En **Kiosco Digital**, **Visor LED** o **Estadísticas en Vivo**: realice **3 toques seguidos (triple tap)** sobre el logotipo del encabezado para volver a la selección de rol.
-> - En **Panel de Control**, **Publicidad** y **Seguimiento**: use los **gestos o botón Atrás** propios del teléfono.
-> - En **Selección de Rol**: mantenga presionado (**pulsación larga**) el logotipo superior para restablecer la IP del servidor.
+> **Nota única para ir atrás o cambiar de rol en cualquier dispositivo:**
+> - **Mantenga presionado (Long Press)** el logotipo o encabezado superior en **Kiosco Digital**, **Visor LED**, **Estadísticas en Vivo**, **Carrusel** o **Selección de Rol** (para volver a configurar la IP).
+> - En teléfonos/tablets Android también funciona el **botón o gesto Atrás** propio del sistema en todas las pantallas.
 
 ---
 

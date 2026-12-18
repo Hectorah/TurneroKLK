@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import '../../../core/models/system_config.dart';
 import '../../../core/services/queue_manager.dart';
 import '../../../theme/app_colors.dart';
 import '../../../theme/app_theme.dart';
@@ -226,6 +227,62 @@ class _PublicidadFormWidgetState extends State<PublicidadFormWidget> {
     );
   }
 
+  Future<String?> _askAdminPinIfNeeded(SystemConfig cfg) async {
+    if (!cfg.hasAdminPin) return null;
+    final ctrl = TextEditingController();
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('PIN de Administrador'),
+        content: TextFormField(
+          controller: ctrl,
+          obscureText: true,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(
+            labelText: 'Ingresa el PIN para guardar',
+            prefixIcon: Icon(Icons.lock_outline_rounded),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, null),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, ctrl.text),
+            child: const Text('Confirmar'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _updateKioskIdleConfig(
+    SystemConfig cfg,
+    Map<String, dynamic> patch,
+  ) async {
+    final pin = await _askAdminPinIfNeeded(cfg);
+    if (cfg.hasAdminPin && pin == null) return;
+    widget.queueManager.updateSystemConfig(patch, adminPin: pin);
+    if (mounted) {
+      AppSnackBar.show(
+        context,
+        message: 'Configuración de publicidad en Kiosco actualizada.',
+        type: AppFeedbackType.success,
+        duration: const Duration(seconds: 2),
+      );
+    }
+  }
+
+  String _formatIdleTimeLabel(int seconds) {
+    if (seconds < 60) return '$seconds segundos';
+    final mins = seconds ~/ 60;
+    final rem = seconds % 60;
+    if (rem == 0) return mins == 1 ? '1 minuto' : '$mins minutos';
+    return '$mins min ${rem}s';
+  }
+
   String _buildImageUrl(String url) {
     if (url.startsWith('http://') || url.startsWith('https://')) return url;
     String baseUrl = widget.queueManager.webSocketService.getServerIp();
@@ -347,6 +404,157 @@ class _PublicidadFormWidgetState extends State<PublicidadFormWidget> {
                               ],
                             );
                           },
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+
+                  // 1B. PUBLICIDAD POR INACTIVIDAD EN KIOSCO DIGITAL
+                  ValueListenableBuilder<SystemConfig>(
+                    valueListenable: widget.queueManager.systemConfigNotifier,
+                    builder: (context, sysCfg, _) {
+                      final bool idleEnabled = sysCfg.kioskIdleEnabled;
+                      final int idleSeconds = sysCfg.kioskIdleSeconds;
+                      final String selectedSectionId = sysCfg.kioskIdleSectionId;
+
+                      final List<int> allowedSeconds = [
+                        15,
+                        30,
+                        60,
+                        120,
+                        180,
+                        300,
+                        if (![15, 30, 60, 120, 180, 300]
+                            .contains(idleSeconds))
+                          idleSeconds,
+                      ]..sort();
+
+                      final validSectionIds = secciones
+                          .map((s) => s['id']?.toString() ?? '')
+                          .where((id) => id.isNotEmpty)
+                          .toSet();
+                      final String currentSectionValue =
+                          validSectionIds.contains(selectedSectionId)
+                              ? selectedSectionId
+                              : '';
+
+                      return SectionCard(
+                        title: 'Publicidad en Kiosco (Inactividad)',
+                        subtitle: idleEnabled
+                            ? 'Activa tras ${_formatIdleTimeLabel(idleSeconds)} sin interacción'
+                            : 'Desactivada actualmente',
+                        icon: Icons.touch_app_rounded,
+                        accentColor: const Color(0xFF0D9488),
+                        collapsible: true,
+                        initiallyExpanded: false,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            SettingSwitchTile(
+                              title: 'Mostrar carrusel al estar inactivo',
+                              subtitle:
+                                  'Reproduce videos e imágenes en Kiosco hasta que el cliente toque la pantalla',
+                              icon: Icons.play_lesson_rounded,
+                              value: idleEnabled,
+                              activeColor: const Color(0xFF0D9488),
+                              onChanged: (val) => _updateKioskIdleConfig(
+                                sysCfg,
+                                {'kioskIdleEnabled': val},
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            LayoutBuilder(
+                              builder: (context, constraints) {
+                                final bool isWide = constraints.maxWidth >= 520;
+                                final timeField = DropdownButtonFormField<int>(
+                                  initialValue: idleSeconds,
+                                  isExpanded: true,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Tiempo de inactividad',
+                                    prefixIcon: Icon(Icons.hourglass_bottom_rounded),
+                                  ),
+                                  items: allowedSeconds.map((sec) {
+                                    return DropdownMenuItem<int>(
+                                      value: sec,
+                                      child: Text(_formatIdleTimeLabel(sec)),
+                                    );
+                                  }).toList(),
+                                  onChanged: idleEnabled
+                                      ? (val) {
+                                          if (val != null) {
+                                            _updateKioskIdleConfig(
+                                              sysCfg,
+                                              {'kioskIdleSeconds': val},
+                                            );
+                                          }
+                                        }
+                                      : null,
+                                );
+
+                                final sectionField =
+                                    DropdownButtonFormField<String>(
+                                  initialValue: currentSectionValue,
+                                  isExpanded: true,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Contenido a mostrar',
+                                    prefixIcon: Icon(Icons.perm_media_rounded),
+                                  ),
+                                  items: [
+                                    const DropdownMenuItem<String>(
+                                      value: '',
+                                      child: Text(
+                                        'Todas las secciones (imágenes y videos)',
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    ...secciones.map((s) {
+                                      final id = s['id']?.toString() ?? '';
+                                      final nombre =
+                                          s['nombre']?.toString() ?? 'Sección';
+                                      final count =
+                                          (s['imagenes'] as List<dynamic>? ?? [])
+                                              .length;
+                                      return DropdownMenuItem<String>(
+                                        value: id,
+                                        child: Text(
+                                          '$nombre ($count archivos)',
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      );
+                                    }),
+                                  ],
+                                  onChanged: idleEnabled
+                                      ? (val) {
+                                          if (val != null) {
+                                            _updateKioskIdleConfig(
+                                              sysCfg,
+                                              {'kioskIdleSectionId': val},
+                                            );
+                                          }
+                                        }
+                                      : null,
+                                );
+
+                                if (isWide) {
+                                  return Row(
+                                    children: [
+                                      Expanded(child: timeField),
+                                      const SizedBox(width: AppSpacing.md),
+                                      Expanded(child: sectionField),
+                                    ],
+                                  );
+                                }
+                                return Column(
+                                  children: [
+                                    timeField,
+                                    const SizedBox(height: AppSpacing.sm),
+                                    sectionField,
+                                  ],
+                                );
+                              },
+                            ),
+                          ],
                         ),
                       );
                     },

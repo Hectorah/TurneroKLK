@@ -30,8 +30,6 @@ class _TvStatsScreenState extends State<TvStatsScreen> {
   Timer? _antiScreenSaverTimer;
   int _tiempoEnPantalla = 0;
   double _antiScreenSaverPos = 0.0;
-  int _logoTapCount = 0;
-  Timer? _logoTapTimer;
 
   @override
   void initState() {
@@ -70,7 +68,6 @@ class _TvStatsScreenState extends State<TvStatsScreen> {
   void dispose() {
     _tickTimer?.cancel();
     _antiScreenSaverTimer?.cancel();
-    _logoTapTimer?.cancel();
     super.dispose();
   }
 
@@ -86,19 +83,6 @@ class _TvStatsScreenState extends State<TvStatsScreen> {
         ),
       ),
     );
-  }
-
-  void _handleLogoTap() {
-    _logoTapTimer?.cancel();
-    _logoTapCount++;
-    if (_logoTapCount >= 3) {
-      _logoTapCount = 0;
-      _resetDeviceRole();
-      return;
-    }
-    _logoTapTimer = Timer(const Duration(milliseconds: 1500), () {
-      if (mounted) setState(() => _logoTapCount = 0);
-    });
   }
 
   String _formatMinSec(int totalSeconds) {
@@ -128,7 +112,8 @@ class _TvStatsScreenState extends State<TvStatsScreen> {
                 )
               : null,
         title: GestureDetector(
-          onTap: _handleLogoTap,
+          onLongPress: _resetDeviceRole,
+          behavior: HitTestBehavior.opaque,
           child: Row(
             children: [
               const DynamicStoreLogo(height: 32, borderRadius: AppRadius.sm),

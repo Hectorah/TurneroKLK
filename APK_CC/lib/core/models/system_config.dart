@@ -166,6 +166,9 @@ class SystemConfig {
   final String primaryColor;
   final int maxTicketNumber;
   final int callLockSeconds;
+  final bool kioskIdleEnabled;
+  final int kioskIdleSeconds;
+  final String kioskIdleSectionId;
   final bool hasAdminPin;
   final bool envForceOverrides;
   final ScreenFlags screens;
@@ -177,6 +180,9 @@ class SystemConfig {
     this.primaryColor = '4F46E5',
     this.maxTicketNumber = 99,
     this.callLockSeconds = 2,
+    this.kioskIdleEnabled = true,
+    this.kioskIdleSeconds = 60,
+    this.kioskIdleSectionId = '',
     this.hasAdminPin = false,
     this.envForceOverrides = false,
     this.screens = const ScreenFlags(),
@@ -192,6 +198,10 @@ class SystemConfig {
       primaryColor: json['primaryColor']?.toString() ?? '4F46E5',
       maxTicketNumber: (json['maxTicketNumber'] as num?)?.toInt() ?? 99,
       callLockSeconds: (json['callLockSeconds'] as num?)?.toInt() ?? 2,
+      kioskIdleEnabled: json['kioskIdleEnabled'] as bool? ?? true,
+      kioskIdleSeconds:
+          ((json['kioskIdleSeconds'] as num?)?.toInt() ?? 60).clamp(10, 1800),
+      kioskIdleSectionId: json['kioskIdleSectionId']?.toString() ?? '',
       hasAdminPin: (json['hasAdminPin'] as bool?) ?? pin.isNotEmpty,
       envForceOverrides: json['envForceOverrides'] as bool? ?? false,
       screens: ScreenFlags.fromJson(
@@ -209,6 +219,9 @@ class SystemConfig {
         'primaryColor': primaryColor,
         'maxTicketNumber': maxTicketNumber,
         'callLockSeconds': callLockSeconds,
+        'kioskIdleEnabled': kioskIdleEnabled,
+        'kioskIdleSeconds': kioskIdleSeconds,
+        'kioskIdleSectionId': kioskIdleSectionId,
         'envForceOverrides': envForceOverrides,
         'screens': screens.toJson(),
         'features': features.toJson(),
@@ -220,6 +233,9 @@ class SystemConfig {
     String? primaryColor,
     int? maxTicketNumber,
     int? callLockSeconds,
+    bool? kioskIdleEnabled,
+    int? kioskIdleSeconds,
+    String? kioskIdleSectionId,
     bool? hasAdminPin,
     bool? envForceOverrides,
     ScreenFlags? screens,
@@ -231,6 +247,9 @@ class SystemConfig {
       primaryColor: primaryColor ?? this.primaryColor,
       maxTicketNumber: maxTicketNumber ?? this.maxTicketNumber,
       callLockSeconds: callLockSeconds ?? this.callLockSeconds,
+      kioskIdleEnabled: kioskIdleEnabled ?? this.kioskIdleEnabled,
+      kioskIdleSeconds: kioskIdleSeconds ?? this.kioskIdleSeconds,
+      kioskIdleSectionId: kioskIdleSectionId ?? this.kioskIdleSectionId,
       hasAdminPin: hasAdminPin ?? this.hasAdminPin,
       envForceOverrides: envForceOverrides ?? this.envForceOverrides,
       screens: screens ?? this.screens,

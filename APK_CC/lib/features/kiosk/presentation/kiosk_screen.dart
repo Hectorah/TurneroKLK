@@ -37,10 +37,12 @@ class _KioskScreenState extends State<KioskScreen> {
   String? _selectedAreaId;
   bool _isValidating = false;
   bool _ticketIssuedRecently = false;
+  bool _isDialogOpen = false;
+  bool _isIdleCarouselActive = false;
 
-  // Para detección de triple tap en el logo (salida segura de kiosco)
-  int _logoTapCount = 0;
-  Timer? _logoTapTimer;
+  // Temporizador de inactividad para convertir el Kiosco en carrusel publicitario
+  Timer? _idleTimer;
+  String _lastIdleSignature = '';
 
   // Reloj en vivo para el encabezado del módulo de autoservicio
   late DateTime _now;
@@ -59,9 +61,113 @@ class _KioskScreenState extends State<KioskScreen> {
 
   @override
   void dispose() {
-    _logoTapTimer?.cancel();
+    _idleTimer?.cancel();
     _clockTimer?.cancel();
     super.dispose();
+  }
+
+  List<String> _resolveIdleMediaUrls(
+    SystemConfig sysConfig,
+    List<dynamic> secciones,
+  ) {
+    if (secciones.isEmpty) return const [];
+    final String targetId = sysConfig.kioskIdleSectionId.trim();
+    if (targetId.isNotEmpty) {
+      for (final raw in secciones) {
+        if (raw is Map && raw['id']?.toString() == targetId) {
+          final imgs = (raw['imagenes'] as List<dynamic>? ?? [])
+              .map((e) => e.toString())
+              .where((u) => u.trim().isNotEmpty)
+              .toList();
+          if (imgs.isNotEmpty) return imgs;
+        }
+      }
+    }
+
+    final List<String> all = [];
+    for (final raw in secciones) {
+      if (raw is Map) {
+        final imgs = raw['imagenes'] as List<dynamic>? ?? [];
+        for (final item in imgs) {
+          final url = item.toString().trim();
+          if (url.isNotEmpty) all.add(url);
+        }
+      }
+    }
+    return all;
+  }
+
+  String _resolveMediaUrl(String url) {
+    if (url.startsWith('http://') || url.startsWith('https://')) {
+      return url;
+    }
+    String baseUrl = widget.queueManager.webSocketService.getServerIp();
+    if (!baseUrl.startsWith('http')) {
+      baseUrl = 'http://$baseUrl';
+    }
+    return '$baseUrl$url';
+  }
+
+  void _syncIdleTimer({
+    required bool canActivate,
+    required int idleSeconds,
+    required bool hasMedia,
+  }) {
+    final String sig = '$canActivate|$idleSeconds|$hasMedia|$_isIdleCarouselActive';
+    if (sig == _lastIdleSignature) return;
+    _lastIdleSignature = sig;
+
+    if (!canActivate || !hasMedia) {
+      _idleTimer?.cancel();
+      if (_isIdleCarouselActive) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _isIdleCarouselActive) {
+            setState(() => _isIdleCarouselActive = false);
+          }
+        });
+      }
+      return;
+    }
+
+    if (!_isIdleCarouselActive) {
+      _restartIdleTimer(idleSeconds);
+    }
+  }
+
+  void _restartIdleTimer(int idleSeconds) {
+    _idleTimer?.cancel();
+    _idleTimer = Timer(Duration(seconds: idleSeconds.clamp(10, 1800)), () {
+      if (!mounted) return;
+      final sysConfig = widget.queueManager.systemConfigNotifier.value;
+      final isPaused = widget.queueManager.pausadoNotifier.value;
+      final secciones = widget.queueManager.publicidadSeccionesNotifier.value;
+      final media = _resolveIdleMediaUrls(sysConfig, secciones);
+      if (sysConfig.kioskIdleEnabled &&
+          !isPaused &&
+          !_isValidating &&
+          !_isDialogOpen &&
+          media.isNotEmpty) {
+        setState(() => _isIdleCarouselActive = true);
+      }
+    });
+  }
+
+  void _onUserInteraction(SystemConfig sysConfig, bool canActivate, bool hasMedia) {
+    if (!canActivate || !hasMedia || _isIdleCarouselActive) return;
+    _restartIdleTimer(sysConfig.kioskIdleSeconds);
+  }
+
+  void _exitIdleCarousel(SystemConfig sysConfig, bool canActivate, bool hasMedia) {
+    HapticFeedback.selectionClick();
+    setState(() {
+      _isIdleCarouselActive = false;
+      _idNumber = '';
+      _ticketIssuedRecently = false;
+    });
+    _lastIdleSignature = '';
+    if (canActivate && hasMedia) {
+      _restartIdleTimer(sysConfig.kioskIdleSeconds);
+    }
   }
 
   String _formatClock(DateTime dt) {
@@ -166,7 +272,11 @@ class _KioskScreenState extends State<KioskScreen> {
         .setTicketIdCard(_selectedAreaId!, newTicketNumber, displayIdCard);
 
     if (mounted) {
-      setState(() => _ticketIssuedRecently = true);
+      setState(() {
+        _ticketIssuedRecently = true;
+        _isDialogOpen = true;
+      });
+      _idleTimer?.cancel();
       showDialog(
         context: context,
         barrierDismissible: false,
@@ -182,7 +292,9 @@ class _KioskScreenState extends State<KioskScreen> {
             _idNumber = '';
             _selectedAreaId = null;
             _ticketIssuedRecently = false;
+            _isDialogOpen = false;
           });
+          _lastIdleSignature = '';
         }
       });
     }
@@ -199,7 +311,11 @@ class _KioskScreenState extends State<KioskScreen> {
     );
 
     if (mounted) {
-      setState(() => _ticketIssuedRecently = true);
+      setState(() {
+        _ticketIssuedRecently = true;
+        _isDialogOpen = true;
+      });
+      _idleTimer?.cancel();
       showDialog(
         context: context,
         barrierDismissible: false,
@@ -215,7 +331,9 @@ class _KioskScreenState extends State<KioskScreen> {
             _idNumber = '';
             _selectedAreaId = null;
             _ticketIssuedRecently = false;
+            _isDialogOpen = false;
           });
+          _lastIdleSignature = '';
         }
       });
     }
@@ -232,36 +350,6 @@ class _KioskScreenState extends State<KioskScreen> {
           queueManager: widget.queueManager,
         ),
       ),
-    );
-  }
-
-  void _handleLogoTap() {
-    _logoTapTimer?.cancel();
-    _logoTapCount++;
-
-    if (_logoTapCount == 1) {
-      _showTapFeedback('Toca 2 veces más para salir');
-    } else if (_logoTapCount == 2) {
-      _showTapFeedback('Una vez más para salir');
-    } else if (_logoTapCount >= 3) {
-      _logoTapCount = 0;
-      _resetDeviceRole();
-      return;
-    }
-
-    _logoTapTimer = Timer(const Duration(milliseconds: 1500), () {
-      if (mounted) {
-        setState(() => _logoTapCount = 0);
-      }
-    });
-  }
-
-  void _showTapFeedback(String message) {
-    AppSnackBar.show(
-      context,
-      message: message,
-      type: AppFeedbackType.info,
-      duration: const Duration(milliseconds: 900),
     );
   }
 
@@ -359,61 +447,115 @@ class _KioskScreenState extends State<KioskScreen> {
               return ValueListenableBuilder<List<dynamic>>(
                 valueListenable: widget.queueManager.areasNotifier,
                 builder: (context, areas, _) {
-                  // Auto-selección cuando existe exactamente 1 área
-                  if (areas.length == 1 && _selectedAreaId == null) {
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      if (mounted && _selectedAreaId == null) {
-                        setState(() => _selectedAreaId = areas.first['id']);
-                      }
-                    });
-                  }
-
-                  bool isEnabled = !isPaused;
-                  if (isEnabled && _selectedAreaId != null) {
-                    final selectedArea = areas.firstWhere(
-                      (a) => a['id'] == _selectedAreaId,
-                      orElse: () => <String, dynamic>{},
-                    );
-                    isEnabled = (selectedArea['kioskEnabled'] as bool?) ?? true;
-                  }
-
-                  return PopScope(
-                    canPop: false,
-                    onPopInvokedWithResult: (didPop, _) {
-                      if (didPop) return;
-                      if (_selectedAreaId != null && areas.length > 1) {
-                        setState(() {
-                          _selectedAreaId = null;
-                          _idNumber = '';
+                  return ValueListenableBuilder<List<dynamic>>(
+                    valueListenable: widget.queueManager.publicidadSeccionesNotifier,
+                    builder: (context, secciones, _) {
+                      // Auto-selección cuando existe exactamente 1 área
+                      if (areas.length == 1 && _selectedAreaId == null) {
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (mounted && _selectedAreaId == null) {
+                            setState(() => _selectedAreaId = areas.first['id']);
+                          }
                         });
                       }
-                    },
-                    child: Scaffold(
-                      backgroundColor: AppColors.background,
-                      resizeToAvoidBottomInset: false,
-                      body: Column(
-                        children: [
-                          _buildTopHeader(context, sysConfig, primary),
-                          Expanded(
-                            child: SafeArea(
-                              top: false,
-                              child: !isEnabled
-                                  ? _buildDisabledState(
-                                      context,
-                                      primary,
-                                      isPaused,
-                                    )
-                                  : _buildMainContent(
-                                      context,
-                                      sysConfig,
-                                      areas,
-                                      primary,
-                                    ),
-                            ),
+
+                      bool isEnabled = !isPaused;
+                      if (isEnabled && _selectedAreaId != null) {
+                        final selectedArea = areas.firstWhere(
+                          (a) => a['id'] == _selectedAreaId,
+                          orElse: () => <String, dynamic>{},
+                        );
+                        isEnabled =
+                            (selectedArea['kioskEnabled'] as bool?) ?? true;
+                      }
+
+                      final List<String> idleMediaUrls =
+                          _resolveIdleMediaUrls(sysConfig, secciones);
+                      final bool canActivateIdle = sysConfig.kioskIdleEnabled &&
+                          isEnabled &&
+                          !_isValidating &&
+                          !_isDialogOpen;
+
+                      _syncIdleTimer(
+                        canActivate: canActivateIdle,
+                        idleSeconds: sysConfig.kioskIdleSeconds,
+                        hasMedia: idleMediaUrls.isNotEmpty,
+                      );
+
+                      return PopScope(
+                        canPop: false,
+                        onPopInvokedWithResult: (didPop, _) {
+                          if (didPop) return;
+                          if (_isIdleCarouselActive) {
+                            _exitIdleCarousel(
+                              sysConfig,
+                              canActivateIdle,
+                              idleMediaUrls.isNotEmpty,
+                            );
+                            return;
+                          }
+                          if (_selectedAreaId != null && areas.length > 1) {
+                            setState(() {
+                              _selectedAreaId = null;
+                              _idNumber = '';
+                            });
+                            return;
+                          }
+                          _resetDeviceRole();
+                        },
+                        child: Listener(
+                          onPointerDown: (_) => _onUserInteraction(
+                            sysConfig,
+                            canActivateIdle,
+                            idleMediaUrls.isNotEmpty,
                           ),
-                        ],
-                      ),
-                    ),
+                          onPointerMove: (_) => _onUserInteraction(
+                            sysConfig,
+                            canActivateIdle,
+                            idleMediaUrls.isNotEmpty,
+                          ),
+                          child: Scaffold(
+                            backgroundColor: AppColors.background,
+                            resizeToAvoidBottomInset: false,
+                            body: _isIdleCarouselActive &&
+                                    idleMediaUrls.isNotEmpty
+                                ? _buildIdleCarouselOverlay(
+                                    context,
+                                    sysConfig,
+                                    idleMediaUrls,
+                                    primary,
+                                    canActivateIdle,
+                                  )
+                                : Column(
+                                    children: [
+                                      _buildTopHeader(
+                                        context,
+                                        sysConfig,
+                                        primary,
+                                      ),
+                                      Expanded(
+                                        child: SafeArea(
+                                          top: false,
+                                          child: !isEnabled
+                                              ? _buildDisabledState(
+                                                  context,
+                                                  primary,
+                                                  isPaused,
+                                                )
+                                              : _buildMainContent(
+                                                  context,
+                                                  sysConfig,
+                                                  areas,
+                                                  primary,
+                                                ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                          ),
+                        ),
+                      );
+                    },
                   );
                 },
               );
@@ -456,16 +598,24 @@ class _KioskScreenState extends State<KioskScreen> {
             children: [
               Expanded(
                 child: GestureDetector(
-                  onTap: _handleLogoTap,
                   onLongPress: _resetDeviceRole,
                   behavior: HitTestBehavior.opaque,
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const DynamicStoreLogo(
-                        height: 38,
-                        borderRadius: 6,
-                        color: Colors.white,
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const DynamicStoreLogo(
+                          height: 34,
+                          borderRadius: 6,
+                        ),
                       ),
                       const SizedBox(width: AppSpacing.sm),
                       Flexible(
@@ -1349,6 +1499,126 @@ class _KioskScreenState extends State<KioskScreen> {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  /// Carrusel de publicidad en pantalla completa tras inactividad del Kiosco.
+  /// Reproduce imágenes y videos configurados; cualquier toque regresa al Kiosco.
+  Widget _buildIdleCarouselOverlay(
+    BuildContext context,
+    SystemConfig sysConfig,
+    List<String> idleMediaUrls,
+    Color primary,
+    bool canActivateIdle,
+  ) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _exitIdleCarousel(
+        sysConfig,
+        canActivateIdle,
+        idleMediaUrls.isNotEmpty,
+      ),
+      onLongPress: _resetDeviceRole,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ValueListenableBuilder<Map<String, dynamic>>(
+            valueListenable: widget.queueManager.publicidadConfigNotifier,
+            builder: (context, pubConfig, _) {
+              final int tiempoSegundos =
+                  (pubConfig['tiempoSegundos'] as num?)?.toInt() ?? 5;
+              final String transicionTipo =
+                  pubConfig['transicionTipo']?.toString() ?? 'fade';
+
+              return MediaCarouselPlayer(
+                mediaUrls: idleMediaUrls,
+                resolveUrl: _resolveMediaUrl,
+                tiempoSegundos: tiempoSegundos,
+                transicionTipo: transicionTipo,
+                showMuteButton: false,
+                emptyMessage: 'Sin publicidad disponible.',
+              );
+            },
+          ),
+          // Degradado inferior para legibilidad garantizada sobre foto o video
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: IgnorePointer(
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(24, 48, 24, 28),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.transparent,
+                      Colors.black.withValues(alpha: 0.65),
+                    ],
+                  ),
+                ),
+                child: SafeArea(
+                  top: false,
+                  child: Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 28,
+                        vertical: 14,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.95),
+                        borderRadius: BorderRadius.circular(40),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.25),
+                            blurRadius: 16,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.touch_app_rounded,
+                            color: primary,
+                            size: 28,
+                          ),
+                          const SizedBox(width: 12),
+                          Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'TOCAR PANTALLA',
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w900,
+                                  color: primary,
+                                  letterSpacing: 0.8,
+                                ),
+                              ),
+                              Text(
+                                'Toque aquí para tomar su turno',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

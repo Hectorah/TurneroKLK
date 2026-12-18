@@ -48,10 +48,6 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
   String? _selectedAreaId;
   int _lastKnownTicket = 0;
 
-  // Para detección de triple tap en el logo
-  int _logoTapCount = 0;
-  Timer? _logoTapTimer;
-
   @override
   void initState() {
     super.initState();
@@ -132,7 +128,6 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
     _animationController.dispose();
     _audioPlayer.dispose();
     _flutterTts.stop();
-    _logoTapTimer?.cancel(); // Limpiar timer de triple tap
     super.dispose();
   }
 
@@ -381,6 +376,7 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
   }
 
   void _resetDeviceRole() async {
+    HapticFeedback.heavyImpact();
     await widget.roleService.clearRole();
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
@@ -389,56 +385,6 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
           roleService: widget.roleService,
           queueManager: widget.queueManager,
         ),
-      ),
-    );
-  }
-
-  /// Maneja el triple tap en el logo para salir del modo kiosco
-  void _handleLogoTap() {
-    // Cancelar timer anterior si existe
-    _logoTapTimer?.cancel();
-    _antiScreenSaverTimer?.cancel();
-
-    // Incrementar contador
-    _logoTapCount++;
-
-    // Mostrar feedback visual
-    if (_logoTapCount == 1) {
-      // Primer tap - mostrar mensaje
-      _showTapFeedback('Toca 2 veces más para salir');
-    } else if (_logoTapCount == 2) {
-      // Segundo tap
-      _showTapFeedback('Una vez más para salir');
-    } else if (_logoTapCount >= 3) {
-      // Triple tap completado - salir del modo kiosco
-      _logoTapCount = 0;
-      _resetDeviceRole();
-      return;
-    }
-
-    // Configurar timer para resetear contador después de 1.5 segundos
-    _logoTapTimer = Timer(const Duration(milliseconds: 1500), () {
-      if (mounted) {
-        setState(() {
-          _logoTapCount = 0;
-        });
-      }
-    });
-  }
-
-  /// Muestra feedback visual para los taps
-  void _showTapFeedback(String message) {
-    // Mostrar snackbar o algún feedback
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          message,
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-        ),
-        duration: const Duration(milliseconds: 800),
-        backgroundColor: const Color(0xFFD32F2F),
-        behavior: SnackBarBehavior.floating,
-        margin: const EdgeInsets.all(20),
       ),
     );
   }
@@ -453,8 +399,13 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<List<dynamic>>(
-      valueListenable: widget.queueManager.areasNotifier,
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _resetDeviceRole();
+      },
+      child: ValueListenableBuilder<List<dynamic>>(
+        valueListenable: widget.queueManager.areasNotifier,
       builder: (context, areas, _) {
         final bool isLandscape =
             MediaQuery.of(context).orientation == Orientation.landscape;
@@ -717,7 +668,8 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
           },
         );
       }, // builder
-    ); // ValueListenableBuilder
+    ), // ValueListenableBuilder
+    );
   }
 
   /// Pantalla de selecci\u00f3n de \u00e1rea para el visor LED
@@ -871,7 +823,6 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
         Expanded(
           flex: 4,
           child: GestureDetector(
-            onTap: _handleLogoTap,
             onLongPress: _resetDeviceRole,
             behavior: HitTestBehavior.opaque,
             child: Container(
@@ -1077,7 +1028,6 @@ class _LedDisplayScreenState extends State<LedDisplayScreen>
         Expanded(
           flex: 5,
           child: GestureDetector(
-            onTap: _handleLogoTap,
             onLongPress: _resetDeviceRole,
             behavior: HitTestBehavior.opaque,
             child: Container(

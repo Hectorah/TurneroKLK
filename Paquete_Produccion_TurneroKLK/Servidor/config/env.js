@@ -73,6 +73,9 @@ function getDefaultSystemConfigFromEnv() {
     defaultAreaName: process.env.DEFAULT_AREA_NAME || 'Atención General',
     maxTicketNumber: parseIntBounded(process.env.MAX_TICKET_NUMBER, 99, 9, 999),
     callLockSeconds: parseIntBounded(process.env.CALL_LOCK_SECONDS, 2, 0, 30),
+    kioskIdleEnabled: parseBool(process.env.ENABLE_KIOSK_IDLE_CAROUSEL, true),
+    kioskIdleSeconds: parseIntBounded(process.env.KIOSK_IDLE_SECONDS, 60, 10, 1800),
+    kioskIdleSectionId: (process.env.KIOSK_IDLE_SECTION_ID || '').trim(),
     adminPin: process.env.ADMIN_PIN || '',
     envForceOverrides: envConfig.envForceOverrides,
 
